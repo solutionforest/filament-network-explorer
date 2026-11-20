@@ -24,7 +24,7 @@ it('seeds the demo graph dataset', function (): void {
         ->and(DB::table('device_cluster_members')->count())->toBe(2)
         ->and(DB::table('device_links')->count())->toBe(1)
         ->and(DB::table('referral_stats')->count())->toBe(1)
-        ->and(DB::table('referral_closure')->count())->toBe(6);
+        ->and(DB::table('referral_closure')->count())->toBe(8);
 });
 
 it('runs the demo importer command', function (): void {

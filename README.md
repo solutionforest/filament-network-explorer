@@ -8,14 +8,87 @@ visualisations backed by server-side aggregation instead of a static JSON blob:
 - **Referral network explorer** — who referred whom, with direct referral and
   downstream reach metrics.
 
-The plugin is multi-panel aware, ships a read-only client mode that redacts
-account identifiers and fingerprints, and keeps every piece of state request
-scoped so it is safe under Laravel Octane.
+The plugin is generic: it ships its own read-model tables and a data source for
+them, so it works out of the box with the demo dataset, while the source
+contracts let any host application plug in an existing schema. It is multi-panel
+aware, ships a read-only client mode that redacts account identifiers and
+fingerprints, and keeps every piece of state request scoped so it is safe under
+Laravel Octane.
 
 > **Status: milestone 1 — scaffold.** The plugin skeleton, panel registration,
-> source contracts, config, read-model migrations, demo seeder, and the
-> Pest/PHPStan toolchain are in place. The SQL aggregation, typed endpoint DTOs,
-> `HasJsRenderer` widgets, and the three.js frontend land in later milestones.
+> generic read-model sources, source contracts, config, migrations, demo seeder,
+> Pest/PHPStan toolchain, and architecture diagrams are in place. The SQL
+> aggregation jobs, typed endpoint DTOs, `HasJsRenderer` widgets, and the
+> three.js frontend land in later milestones.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Panels
+        Admin[Admin panel<br/>full view]
+        Client[Client panel<br/>read-only, redacted]
+    end
+
+    Admin --> Plugin[NetworkExplorerPlugin<br/>per-panel instance]
+    Client --> Plugin
+
+    Plugin --> AdminPages[Admin pages]
+    Plugin --> ClientPages[Client pages]
+
+    AdminPages --> Contracts{{Source contracts}}
+    ClientPages --> Contracts
+
+    Contracts --> DeviceSource[DeviceGraphSource]
+    Contracts --> ReferralSource[ReferralGraphSource]
+    Contracts --> GraphCache[(GraphCache<br/>revision + ETag)]
+
+    DeviceSource --> DeviceTables[(device_clusters<br/>device_cluster_members<br/>device_links)]
+    ReferralSource --> ReferralTables[(referral_closure<br/>referral_stats)]
+
+    Aggregate[Queued aggregation<br/>from host schema] --> DeviceTables
+    Aggregate --> ReferralTables
+```
+
+## Request flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Browser
+    participant Page as Filament page
+    participant Contracts as Source contracts
+    participant Source as Read-model source
+    participant DB as SQL read model
+    participant Cache as GraphCache
+
+    Browser->>Page: Open device map / referral explorer
+    Page->>Contracts: clusters(scope) / networks(scope)
+    Contracts->>Source: Default generic binding
+    Source->>DB: Indexed read-model query
+    DB-->>Source: Rows
+    Source-->>Contracts: Typed DTOs
+    Contracts-->>Page: Graph model
+    Page->>Cache: Payload keyed by dataset revision
+    Cache-->>Page: Hit (ETag) or miss
+    Page-->>Browser: JSON + ETag<br/>client mode redacts identifiers
+```
+
+## Data refresh flow
+
+```mermaid
+flowchart LR
+    Host[(Host fraud schema)] --> Jobs[Events / queued jobs]
+    Jobs --> Clusters[(device_clusters<br/>device_cluster_members<br/>device_links)]
+    Jobs --> Referrals[(referral_closure<br/>referral_stats)]
+    Clusters --> DeviceSource[ReadModelDeviceGraphSource]
+    Referrals --> ReferralSource[ReadModelReferralGraphSource]
+    DeviceSource --> Explorer[Filament explorer]
+    ReferralSource --> Explorer
+```
+
+The read model is refreshed outside the request cycle and served from indexed
+tables. Requests never walk the referral graph or recompute device clusters.
 
 ## Requirements
 
@@ -44,6 +117,26 @@ in the host application, publish and review them first:
 
 ```bash
 php artisan vendor:publish --tag=filament-network-explorer-migrations
+```
+
+## Generic use
+
+The plugin has no dependency on a specific fraud schema.
+
+1. **Zero integration** — install the package, run the migrations, and import
+   data into the read-model tables. `ReadModelDeviceGraphSource` and
+   `ReadModelReferralGraphSource` are bound by default, so the explorers work
+   immediately.
+2. **Existing schema** — implement `DeviceGraphSource` and/or
+   `ReferralGraphSource` against your tables and rebind the contracts. The
+   plugin only consumes typed DTOs, never table names.
+3. **Renamed or shared tables** — point `config/network-explorer.php` at your
+   table names and use the read-model sources as-is.
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
+
+$this->app->bind(DeviceGraphSource::class, App\Graph\FitCityDeviceGraphSource::class);
 ```
 
 ## Registering the plugin
@@ -125,21 +218,17 @@ Every setter is instance-scoped; call them while building the panel:
 The plugin never assumes a fraud schema. Integrate by binding these contracts in
 a host service provider:
 
-| Contract | Responsibility |
-| --- | --- |
-| `Contracts\DeviceGraphSource` | Clusters, devices, accounts, links, dataset revision. |
-| `Contracts\ReferralGraphSource` | Network summaries, nodes, edges, leaderboards, dataset revision. |
-| `Contracts\GraphCache` | Revision-keyed payload caching. |
+| Contract | Responsibility | Default binding |
+| --- | --- | --- |
+| `Contracts\DeviceGraphSource` | Clusters, devices, accounts, links, dataset revision. | `Sources\ReadModelDeviceGraphSource` |
+| `Contracts\ReferralGraphSource` | Network summaries, nodes, edges, leaderboards, dataset revision. | `Sources\ReadModelReferralGraphSource` |
+| `Contracts\GraphCache` | Revision-keyed payload caching. | `Support\CacheGraphCache` |
 
-Safe defaults are bound out of the box (`NullDeviceGraphSource`,
-`NullReferralGraphSource`, `CacheGraphCache`) so the plugin boots before an
-application supplies its own implementations.
-
-```php
-use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
-
-$this->app->bind(DeviceGraphSource::class, App\Graph\FitCityDeviceGraphSource::class);
-```
+The read-model sources degrade gracefully: if the tables do not exist yet they
+return empty graphs instead of throwing, so the plugin can boot before data is
+imported. No-op `Support\NullDeviceGraphSource` and
+`Support\NullReferralGraphSource` implementations remain available for hosts
+that want to disable a view explicitly.
 
 ## Read-model tables
 
@@ -155,7 +244,7 @@ refreshed by queued jobs or events rather than computed per request:
 Rename them through `config/network-explorer.php` if they clash with an existing
 schema.
 
-## Demo data
+## Demo data and the demo test case
 
 ```bash
 php artisan network-explorer:import-demo
@@ -166,6 +255,21 @@ tables so tests and screenshots do not depend on production data. Custom JSON
 importers are a milestone 2 deliverable; passing `--path` currently warns and
 falls back to the bundled dataset.
 
+The demo is verified end to end by the test suite:
+
+```bash
+composer pest -- --filter=Demo
+```
+
+- `tests/Feature/ReadModelTest.php` — migrations create every table, the seeder
+  writes the expected row counts, and the importer command succeeds.
+- `tests/Feature/DemoGraphSourceTest.php` — the generic read-model sources serve
+  the seeded device cluster (devices, shared-account links, computed centre) and
+  referral network (nodes, depths, direct/downstream reach, edges,
+  leaderboards, pagination, search).
+- `tests/Feature/ServiceProviderTest.php` — the generic sources are the default
+  bindings and return empty graphs when the tables are absent.
+
 ## Octane and multi-panel guarantees
 
 - Plugin configuration is instance state; there are no mutable static
@@ -174,6 +278,8 @@ falls back to the bundled dataset.
   same class serves both admin and client panels without cross-talk.
 - `GraphCache` implementations are stateless services; `CacheGraphCache` only
   reads request-scoped dependencies and external cache storage.
+- Read-model sources only read indexed tables; no recursive traversal happens
+  during a request.
 - Read model refresh is expected to run in queued jobs, never in the request.
 
 ## Development
@@ -191,8 +297,8 @@ than static analysis.
 
 ## Roadmap
 
-1. **Scaffold** — plugin, panels, contracts, config, read-model migrations, demo seeder, Pest + PHPStan level 10.
-2. SQL aggregation and typed payload DTOs.
+1. **Scaffold** — plugin, panels, contracts, config, read-model migrations, generic sources, demo seeder, Pest + PHPStan level 10.
+2. SQL aggregation jobs and typed payload DTOs.
 3. `HasJsRenderer` pages/widgets and HTTP endpoints.
 4. three.js frontend: device map and referral explorer, orbit/zoom/hover/click/search, arrows, node detail, responsive layout, 2D fallback.
 5. Octane and client-panel hardening.
