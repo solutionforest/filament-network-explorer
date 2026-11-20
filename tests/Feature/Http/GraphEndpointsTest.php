@@ -105,6 +105,15 @@ it('redacts identifiers on the client panel', function (): void {
     expect($accounts->json('device.id'))->toStartWith('redacted-')
         ->and($accounts->json('accounts.0'))->toStartWith('redacted-');
 
+    $overview->assertJsonPath('referral.networks.0.id', 'demo-network-1');
+
+    $network = $this->getJson('/client/network-explorer/networks/demo-network-1');
+
+    $network->assertOk()
+        ->assertJsonPath('summary.id', 'demo-network-1');
+
+    expect($network->json('nodes.0.id'))->toStartWith('redacted-');
+
     $search = $this->getJson('/client/network-explorer/search?q=demo-device');
 
     $search->assertOk();

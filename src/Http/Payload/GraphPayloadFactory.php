@@ -293,7 +293,10 @@ final class GraphPayloadFactory
     private function referralSummary(ReferralNetworkSummary $network, bool $redact): array
     {
         $data = [
-            'id' => $this->redactId($network->id, $redact),
+            // Network ids are aggregate grouping keys, not personal data; the
+            // client explorer needs them to fetch a network by id. User roots
+            // and node ids remain redacted.
+            'id' => $network->id,
             'size' => $network->size,
             'roots' => $this->redactList($network->rootIds, $redact),
         ];

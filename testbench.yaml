@@ -1,0 +1,46 @@
+laravel: '@testbench'
+laravel-skeleton: 'vendor/orchestra/testbench-core/laravel'
+
+providers:
+  - SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider
+  - Workbench\App\Providers\AdminPanelProvider
+  - Workbench\App\Providers\ClientPanelProvider
+
+migrations:
+  - workbench/database/migrations
+
+seeders:
+  - Workbench\Database\Seeders\DatabaseSeeder
+
+env:
+  - APP_ENV=local
+  - APP_DEBUG=true
+  - APP_URL=http://127.0.0.1:8000
+  - DB_CONNECTION=sqlite
+  - SESSION_DRIVER=file
+  - CACHE_STORE=array
+
+workbench:
+  start: '/admin'
+  install: true
+  health: false
+  discovers:
+    web: true
+    api: true
+    commands: true
+    factories: true
+    views: false
+  build:
+    - asset-publish
+    - filament-assets
+    - create-sqlite-db
+    - db-wipe
+    - migrate-fresh
+    - db-seed:
+        class: Workbench\Database\Seeders\DatabaseSeeder
+  assets:
+    - laravel-assets
+  sync:
+    - from: storage
+      to: workbench/storage
+      reverse: true

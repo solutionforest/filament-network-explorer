@@ -33,7 +33,10 @@ final class DemoGraphSeeder
     {
         $now = now();
 
-        DB::table($clusters)->insert([
+        DB::table($members)->where('cluster_id', 'demo-cluster-1')->delete();
+        DB::table($links)->where('cluster_id', 'demo-cluster-1')->delete();
+
+        DB::table($clusters)->updateOrInsert(['id' => 'demo-cluster-1'], [
             'id' => 'demo-cluster-1',
             'rank' => 1,
             'device_count' => 2,
@@ -95,7 +98,9 @@ final class DemoGraphSeeder
 
         $now = now();
 
-        DB::table($stats)->insert([
+        DB::table($closure)->where('network_id', 'demo-network-1')->delete();
+
+        DB::table($stats)->updateOrInsert(['network_id' => 'demo-network-1'], [
             'network_id' => 'demo-network-1',
             'root_id' => 'demo-user-1',
             'size' => 4,
