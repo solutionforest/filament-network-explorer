@@ -2,6 +2,21 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.2.1 - 2026-11-21
+
+### Fixed
+
+- `ReadModelReferralGraphSource` now populates per-node `selfReferral` from
+  self-referral closure rows and `onSharedDevice` from referral user ids that
+  appear on devices linked by `device_links`.
+- Self-referral rows are excluded from graph edges and direct/downstream
+  leaderboards.
+- The demo seeder now emits both flags so the frontend colours appear with the
+  default source; device demo accounts use referral ids to exercise device
+  overlap.
+- `referral_closure` uniqueness now includes `network_id` and `depth`, allowing
+  a self-referral edge to coexist with the depth-0 closure row.
+
 ## 0.2.0 - 2026-11-21
 
 ### Added

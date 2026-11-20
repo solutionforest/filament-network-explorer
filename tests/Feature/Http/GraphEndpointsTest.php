@@ -29,10 +29,12 @@ it('serves the admin overview payload', function (): void {
         ->assertJsonPath('device_map.totals.accounts', 3)
         ->assertJsonPath('device_map.clusters.0.id', 'demo-cluster-1')
         ->assertJsonPath('device_map.clusters.0.devices.0.fingerprint', 'demo-fingerprint-a')
-        ->assertJsonPath('device_map.clusters.0.edges.0', [0, 1, 2])
+        ->assertJsonPath('device_map.clusters.0.edges.0', [0, 1, 1])
         ->assertJsonPath('referral.totals.networks', 1)
         ->assertJsonPath('referral.totals.users', 4)
         ->assertJsonPath('referral.networks.0.id', 'demo-network-1')
+        ->assertJsonPath('referral.networks.0.self_ref', 1)
+        ->assertJsonPath('referral.networks.0.on_device', 3)
         ->assertJsonStructure([
             'device_map' => ['clusters', 'totals'],
             'referral' => ['networks', 'leaderboards' => ['direct', 'downstream'], 'totals'],
@@ -51,7 +53,10 @@ it('serves a referral network with integer edge indexes', function (): void {
         ->assertJsonPath('nodes.0.depth', null)
         ->assertJsonPath('nodes.0.dir', 2)
         ->assertJsonPath('nodes.0.tot', 3)
-        ->assertJsonPath('edges.0', [0, 1]);
+        ->assertJsonPath('edges.0', [0, 1])
+        ->assertJsonPath('nodes.0.dev', true)
+        ->assertJsonPath('nodes.2.id', 'demo-user-4')
+        ->assertJsonPath('nodes.2.self', true);
 
     $edges = $response->json('edges');
 
@@ -63,7 +68,7 @@ it('serves device ring accounts', function (): void {
         ->assertOk()
         ->assertJsonPath('device.id', 'demo-device-a')
         ->assertJsonPath('device.fingerprint', 'demo-fingerprint-a')
-        ->assertJsonPath('accounts', ['1001', '1002', '1003']);
+        ->assertJsonPath('accounts', ['demo-user-1', 'demo-user-2']);
 });
 
 it('searches server-side', function (): void {
