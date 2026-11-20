@@ -23,6 +23,15 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
  */
 final class ReadModelReferralGraphSource implements ReferralGraphSource
 {
+    /**
+     * Request-scoped memoisation for the shared-device account index.
+     *
+     * This is instance state, not static state, so it stays safe under Octane.
+     *
+     * @var array<string, true>|null
+     */
+    private ?array $sharedDeviceAccounts = null;
+
     public function __construct(private readonly NetworkExplorerConfig $config) {}
 
     public function networks(GraphScope $scope): array
@@ -100,6 +109,9 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         /** @var array<string, true> $users */
         $users = [];
 
+        /** @var array<string, true> $selfReferral */
+        $selfReferral = [];
+
         foreach ($rows as $row) {
             $data = Row::toArray($row);
 
@@ -113,6 +125,12 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
 
             $users[$ancestor] = true;
             $users[$descendant] = true;
+
+            if ($depth > 0 && $ancestor === $descendant) {
+                $selfReferral[$ancestor] = true;
+
+                continue;
+            }
 
             if ($rootId !== '') {
                 if ($ancestor === $rootId) {
@@ -133,6 +151,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         }
 
         $search = $scope->search;
+        $sharedDeviceAccounts = $this->sharedDeviceAccounts();
 
         $nodes = [];
 
@@ -146,6 +165,8 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
                 depth: $id === $rootId ? null : ($depths[$id] ?? null),
                 directReferrals: $direct[$id] ?? 0,
                 downstreamReach: $downstream[$id] ?? 0,
+                onSharedDevice: isset($sharedDeviceAccounts[$id]),
+                selfReferral: isset($selfReferral[$id]),
             );
         }
 
@@ -169,6 +190,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         $rows = DB::table($table)
             ->where('network_id', $networkId)
             ->where('depth', 1)
+            ->whereColumn('ancestor_id', '!=', 'descendant_id')
             ->orderBy('ancestor_id')
             ->orderBy('descendant_id')
             ->offset(max(0, $scope->offset))
@@ -246,6 +268,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             : $query->where('depth', '>=', 1);
 
         $rows = $query
+            ->whereColumn('ancestor_id', '!=', 'descendant_id')
             ->selectRaw('COUNT(*) as aggregate')
             ->groupBy('ancestor_id')
             ->get();
@@ -273,6 +296,61 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         });
 
         return array_slice($entries, 0, max(1, $limit));
+    }
+
+    /**
+     * Referral user ids that appear on a device which shares accounts with
+     * another device. Referral users and device accounts share the same id
+     * space in the read model.
+     *
+     * @return array<string, true>
+     */
+    private function sharedDeviceAccounts(): array
+    {
+        if ($this->sharedDeviceAccounts !== null) {
+            return $this->sharedDeviceAccounts;
+        }
+
+        $tables = $this->config->tables();
+
+        if (! Schema::hasTable($tables->deviceLinks) || ! Schema::hasTable($tables->deviceClusterMembers)) {
+            return $this->sharedDeviceAccounts = [];
+        }
+
+        $deviceIds = [];
+
+        foreach (DB::table($tables->deviceLinks)->select('device_a', 'device_b')->get() as $row) {
+            $data = Row::toArray($row);
+            $deviceA = Row::string($data, 'device_a');
+            $deviceB = Row::string($data, 'device_b');
+
+            if ($deviceA !== '') {
+                $deviceIds[$deviceA] = true;
+            }
+
+            if ($deviceB !== '') {
+                $deviceIds[$deviceB] = true;
+            }
+        }
+
+        if ($deviceIds === []) {
+            return $this->sharedDeviceAccounts = [];
+        }
+
+        $accounts = [];
+
+        $rows = DB::table($tables->deviceClusterMembers)
+            ->select('accounts')
+            ->whereIn('device_id', array_keys($deviceIds))
+            ->get();
+
+        foreach ($rows as $row) {
+            foreach (Row::stringList(Row::toArray($row), 'accounts') as $account) {
+                $accounts[$account] = true;
+            }
+        }
+
+        return $this->sharedDeviceAccounts = $accounts;
     }
 
     private function rootIdFor(string $networkId): string

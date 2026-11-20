@@ -397,6 +397,12 @@ refreshed by queued jobs or events rather than computed per request:
 Rename them through `config/network-explorer.php` if they clash with an existing
 schema.
 
+Per-node referral flags are derived from the read model: a closure row with
+`depth > 0` and `ancestor_id === descendant_id` marks a self-referral, and a
+referral user whose id appears in the `accounts` of a device that has a
+`device_links` row is marked as on a shared device. Self-referral rows are
+excluded from graph edges and leaderboards.
+
 ## Demo data and the demo test case
 
 ```bash
