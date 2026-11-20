@@ -70,13 +70,13 @@ async function openReferralGraph() {
 }
 
 try {
-    await page.goto(`${baseUrl}/admin/device-relationship-map`)
+    await page.goto(`${baseUrl}/admin/entity-relationship-map`)
     await settle()
     await page.mouse.move(760, 520)
     await page.waitForTimeout(700)
-    await screenshot('device-map-admin.png')
+    await screenshot('entity-map-admin.png')
 
-    await search('demo-device')
+    await search('demo-entity')
     await page.waitForTimeout(700)
 
     await page.goto(`${baseUrl}/admin/referral-network-explorer`)
@@ -87,9 +87,9 @@ try {
     await page.waitForTimeout(600)
     await screenshot('referral-graph-admin.png')
 
-    await page.goto(`${baseUrl}/client/device-relationship-map`)
+    await page.goto(`${baseUrl}/client/entity-relationship-map`)
     await settle()
-    await screenshot('device-map-client.png')
+    await screenshot('entity-map-client.png')
 
     await page.goto(`${baseUrl}/client/referral-network-explorer`)
     await settleCards()

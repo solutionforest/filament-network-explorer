@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Contracts;
 
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceNode;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 
 /**
@@ -21,9 +21,9 @@ interface GraphSearch
     public function search(string $query, int $limit): array;
 
     /**
-     * Resolve a single device, including its account list, for the detail panel.
+     * Resolve a single entity, including its attribute list, for the detail panel.
      */
-    public function device(string $deviceId): ?DeviceNode;
+    public function entity(string $entityId): ?EntityNode;
 
     /**
      * A stable revision used to key caches and ETags for the search index.

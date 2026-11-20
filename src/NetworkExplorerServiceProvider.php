@@ -9,11 +9,11 @@ use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Foundation\Application;
 use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
-use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
-use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelDeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelEntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
@@ -32,9 +32,9 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
             ->hasConfigFile()
             ->hasViews('network-explorer')
             ->hasMigrations([
-                '2026_11_20_000001_create_device_clusters_table',
-                '2026_11_20_000002_create_device_cluster_members_table',
-                '2026_11_20_000003_create_device_links_table',
+                '2026_11_20_000001_create_entity_clusters_table',
+                '2026_11_20_000002_create_entity_cluster_members_table',
+                '2026_11_20_000003_create_entity_links_table',
                 '2026_11_20_000004_create_referral_closure_table',
                 '2026_11_20_000005_create_referral_stats_table',
             ])
@@ -53,7 +53,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
             return new NetworkExplorerConfig($config);
         });
 
-        $this->app->bind(DeviceGraphSource::class, ReadModelDeviceGraphSource::class);
+        $this->app->bind(EntityGraphSource::class, ReadModelEntityGraphSource::class);
         $this->app->bind(ReferralGraphSource::class, ReadModelReferralGraphSource::class);
         $this->app->bind(GraphSearch::class, ReadModelGraphSearch::class);
         $this->app->bind(GraphCache::class, CacheGraphCache::class);

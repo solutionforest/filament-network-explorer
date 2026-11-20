@@ -6,7 +6,7 @@
 // it to the WebGL renderer or the 2D canvas fallback.
 
 import { createCanvas2DRenderer } from './lib/fallback-2d.js'
-import { buildDeviceScene, buildReferralScene } from './lib/graph-data.js'
+import { buildEntityScene, buildReferralScene } from './lib/graph-data.js'
 import { formatCount } from './lib/layout.js'
 import {
     createDetailPanel,
@@ -22,18 +22,18 @@ function normalise(configuration = {}) {
     const thresholds = configuration.thresholds ?? {}
 
     return {
-        kind: configuration.kind === 'referral-explorer' ? 'referral-explorer' : 'device-map',
+        kind: configuration.kind === 'referral-explorer' ? 'referral-explorer' : 'entity-map',
         mode: configuration.mode ?? 'admin',
         redactIdentifiers: configuration.redact_identifiers === true,
         thresholds: {
-            shared: Number(thresholds.shared_accounts ?? 2),
+            shared: Number(thresholds.shared_attributes ?? 2),
             critical: Number(thresholds.critical ?? 100),
             warning: Number(thresholds.warning ?? 40),
         },
         endpoints: {
             overview: configuration.endpoints?.overview ?? null,
             network: configuration.endpoints?.network ?? null,
-            deviceAccounts: configuration.endpoints?.device_accounts ?? null,
+            entityAttributes: configuration.endpoints?.entity_attributes ?? null,
             search: configuration.endpoints?.search ?? null,
         },
     }
@@ -103,9 +103,9 @@ export default function mount({ host, props }) {
 
     let searchBar = null
 
-    if (configuration.kind === 'device-map') {
+    if (configuration.kind === 'entity-map') {
         searchBar = createSearchBar(toolbar, {
-            placeholder: 'Search devices, accounts, models',
+            placeholder: 'Search entities, attributes, models',
             onSubmit: (query) => runSearch(query),
         })
     }
@@ -142,16 +142,16 @@ export default function mount({ host, props }) {
         badges.textContent = `${mode} · ${redaction} · shared ≥ ${shared} · critical ≥ ${critical} · warning ≥ ${warning}`
 
         legendRow.replaceChildren(
-            ...(configuration.kind === 'device-map'
+            ...(configuration.kind === 'entity-map'
                 ? [
-                    legendSwatch('critical', '#ef4444', `≥ ${critical} accounts`),
-                    legendSwatch('warning', '#f59e0b', `≥ ${warning} accounts`),
-                    legendSwatch('normal', '#3b82f6', 'device'),
+                    legendSwatch('critical', '#ef4444', `≥ ${critical} attributes`),
+                    legendSwatch('warning', '#f59e0b', `≥ ${warning} attributes`),
+                    legendSwatch('normal', '#3b82f6', 'entity'),
                 ]
                 : [
                     legendSwatch('root', '#a855f7', 'root'),
                     legendSwatch('self', '#ef4444', 'self-referral'),
-                    legendSwatch('device', '#3b82f6', 'on shared device'),
+                    legendSwatch('entity', '#3b82f6', 'on shared entity'),
                     legendSwatch('other', '#94a3b8', 'user'),
                 ]),
         )
@@ -225,12 +225,12 @@ export default function mount({ host, props }) {
             return
         }
 
-        if (configuration.kind === 'device-map') {
+        if (configuration.kind === 'entity-map') {
             const meta = node.meta ?? {}
             tooltip.show(
-                node.label ?? meta.id ?? 'Device',
+                node.label ?? meta.id ?? 'Entity',
                 [
-                    `${meta.os ?? 'unknown'} · ${formatCount(meta.accountCount ?? 0)} accounts`,
+                    `${meta.os ?? 'unknown'} · ${formatCount(meta.attributeCount ?? 0)} attributes`,
                     `Ring #${meta.ringRank ?? '—'}`,
                 ],
                 event.clientX,
@@ -250,16 +250,16 @@ export default function mount({ host, props }) {
             lines.push('Self-referral')
         }
 
-        if (meta.onSharedDevice) {
-            lines.push('On a shared device')
+        if (meta.onSharedEntity) {
+            lines.push('On a shared entity')
         }
 
         tooltip.show(node.id, lines, event.clientX, event.clientY)
     }
 
     async function handleSelect(node) {
-        if (configuration.kind === 'device-map') {
-            await openDevice(node)
+        if (configuration.kind === 'entity-map') {
+            await openEntity(node)
             return
         }
 
@@ -270,20 +270,20 @@ export default function mount({ host, props }) {
                 { label: 'Depth', value: meta.depth === null || meta.depth === undefined ? 'Root' : String(meta.depth) },
                 { label: 'Direct referrals', value: formatCount(meta.direct ?? 0) },
                 { label: 'Downstream reach', value: formatCount(meta.downstream ?? 0) },
-                { label: 'On shared device', value: meta.onSharedDevice ? 'Yes' : 'No' },
+                { label: 'On shared entity', value: meta.onSharedEntity ? 'Yes' : 'No' },
                 { label: 'Self-referral', value: meta.selfReferral ? 'Yes' : 'No' },
             ],
         })
     }
 
-    async function openDevice(node) {
+    async function openEntity(node) {
         const meta = node.meta ?? {}
-        detail.loading(`Device ${meta.id}`)
+        detail.loading(`Entity ${meta.id}`)
 
-        const url = replaceToken(configuration.endpoints.deviceAccounts, '__DEVICE__', meta.id)
+        const url = replaceToken(configuration.endpoints.entityAttributes, '__ENTITY__', meta.id)
 
         if (!url) {
-            renderDeviceDetail(node, [])
+            renderEntityDetail(node, [])
             return
         }
 
@@ -291,19 +291,19 @@ export default function mount({ host, props }) {
 
         try {
             const payload = await fetchJson(url, request.signal)
-            const device = payload.device ?? meta
-            renderDeviceDetail(
+            const entity = payload.entity ?? meta
+            renderEntityDetail(
                 {
                     meta: {
                         ...meta,
-                        id: device.id ?? meta.id,
-                        model: device.model ?? meta.model,
-                        os: device.os ?? meta.os,
-                        accountCount: device.account_count ?? meta.accountCount,
-                        fingerprint: device.fingerprint ?? meta.fingerprint,
+                        id: entity.id ?? meta.id,
+                        model: entity.model ?? meta.model,
+                        os: entity.os ?? meta.os,
+                        attributeCount: entity.attribute_count ?? meta.attributeCount,
+                        fingerprint: entity.fingerprint ?? meta.fingerprint,
                     },
                 },
-                Array.isArray(payload.accounts) ? payload.accounts : [],
+                Array.isArray(payload.attributes) ? payload.attributes : [],
             )
         } catch (error) {
             if (error.name === 'AbortError') {
@@ -311,23 +311,23 @@ export default function mount({ host, props }) {
             }
 
             detail.open({
-                heading: `Device ${meta.id}`,
+                heading: `Entity ${meta.id}`,
                 rows: [
                     { label: 'Model', value: meta.model || '—' },
-                    { label: 'Accounts', value: formatCount(meta.accountCount ?? 0) },
+                    { label: 'Attributes', value: formatCount(meta.attributeCount ?? 0) },
                 ],
-                listTitle: 'Accounts',
-                items: ['Unable to load account list.'],
+                listTitle: 'Attributes',
+                items: ['Unable to load attribute list.'],
             })
         }
     }
 
-    function renderDeviceDetail(node, accounts) {
+    function renderEntityDetail(node, attributes) {
         const meta = node.meta ?? {}
         const rows = [
             { label: 'Model', value: meta.model || '—' },
             { label: 'OS', value: meta.os || '—' },
-            { label: 'Accounts', value: formatCount(meta.accountCount ?? accounts.length) },
+            { label: 'Attributes', value: formatCount(meta.attributeCount ?? attributes.length) },
             { label: 'Ring', value: `#${meta.ringRank ?? '—'}` },
         ]
 
@@ -336,10 +336,10 @@ export default function mount({ host, props }) {
         }
 
         detail.open({
-            heading: meta.model || `Device ${meta.id}`,
+            heading: meta.model || `Entity ${meta.id}`,
             rows,
-            listTitle: 'Accounts',
-            items: accounts.length > 0 ? accounts.map(String) : ['No accounts on record.'],
+            listTitle: 'Attributes',
+            items: attributes.length > 0 ? attributes.map(String) : ['No attributes on record.'],
         })
     }
 
@@ -371,13 +371,13 @@ export default function mount({ host, props }) {
     }
 
     function handleSearchPick(entry) {
-        if (entry.type === 'device') {
+        if (entry.type === 'entity') {
             const scene = currentScene
             const node = scene?.nodes?.find((candidate) => candidate.id === entry.id)
 
             if (node && renderer) {
                 renderer.focusNode(entry.id)
-                openDevice(node)
+                openEntity(node)
                 return
             }
         }
@@ -393,18 +393,18 @@ export default function mount({ host, props }) {
             return
         }
 
-        if (configuration.kind === 'device-map') {
-            const totals = overview.device_map?.totals ?? {}
+        if (configuration.kind === 'entity-map') {
+            const totals = overview.entity_map?.totals ?? {}
             setStats([
                 ['clusters', totals.clusters ?? 0],
-                ['devices', totals.devices ?? 0],
-                ['accounts', totals.accounts ?? 0],
+                ['entities', totals.entities ?? 0],
+                ['attributes', totals.attributes ?? 0],
             ])
 
-            const scene = buildDeviceScene(overview.device_map, configuration.thresholds)
+            const scene = buildEntityScene(overview.entity_map, configuration.thresholds)
             stage.hidden = false
             ensureRenderer(scene)
-            status.textContent = scene.nodes.length === 0 ? 'No device clusters have been imported yet.' : ''
+            status.textContent = scene.nodes.length === 0 ? 'No entity clusters have been imported yet.' : ''
             status.hidden = scene.nodes.length !== 0
 
             return

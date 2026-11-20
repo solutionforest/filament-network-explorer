@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Data;
 
-final readonly class DeviceLink
+final readonly class EntityLink
 {
     public function __construct(
-        public string $deviceA,
-        public string $deviceB,
+        public string $entityA,
+        public string $entityB,
         public int $weight,
     ) {}
 }

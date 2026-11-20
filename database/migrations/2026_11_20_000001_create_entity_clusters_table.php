@@ -13,7 +13,7 @@ return new class extends Migration
     {
         /** @var NetworkExplorerConfig $config */
         $config = app(NetworkExplorerConfig::class);
-        $table = $config->tables()->deviceClusters;
+        $table = $config->tables()->entityClusters;
 
         if (Schema::hasTable($table)) {
             return;
@@ -22,9 +22,9 @@ return new class extends Migration
         Schema::create($table, function (Blueprint $blueprint): void {
             $blueprint->string('id', 64)->primary();
             $blueprint->unsignedInteger('rank')->default(0)->index();
-            $blueprint->unsignedInteger('device_count')->default(0);
-            $blueprint->unsignedInteger('account_count')->default(0);
-            $blueprint->unsignedInteger('shared_account_count')->default(0);
+            $blueprint->unsignedInteger('entity_count')->default(0);
+            $blueprint->unsignedInteger('attribute_count')->default(0);
+            $blueprint->unsignedInteger('shared_attribute_count')->default(0);
             $blueprint->unsignedInteger('duplicate_name_count')->default(0);
             $blueprint->string('severity', 16)->default('low')->index();
             $blueprint->timestamp('computed_at')->nullable();
@@ -37,6 +37,6 @@ return new class extends Migration
         /** @var NetworkExplorerConfig $config */
         $config = app(NetworkExplorerConfig::class);
 
-        Schema::dropIfExists($config->tables()->deviceClusters);
+        Schema::dropIfExists($config->tables()->entityClusters);
     }
 };

@@ -9,8 +9,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | When enabled, the plugin registers the read-only client pages instead of
-    | the full administrative pages. Client pages redact account identifiers
-    | and device fingerprints before they reach the browser.
+    | the full administrative pages. Client pages redact attribute identifiers
+    | and entity fingerprints before they reach the browser.
     |
     */
     'client_view' => false,
@@ -25,7 +25,7 @@ return [
     |
     */
     'views' => [
-        'device_map' => true,
+        'entity_map' => true,
         'referral_explorer' => true,
     ],
 
@@ -39,9 +39,9 @@ return [
     |
     */
     'tables' => [
-        'device_clusters' => 'device_clusters',
-        'device_cluster_members' => 'device_cluster_members',
-        'device_links' => 'device_links',
+        'entity_clusters' => 'entity_clusters',
+        'entity_cluster_members' => 'entity_cluster_members',
+        'entity_links' => 'entity_links',
         'referral_closure' => 'referral_closure',
         'referral_stats' => 'referral_stats',
     ],
@@ -51,12 +51,12 @@ return [
     | Graph thresholds
     |--------------------------------------------------------------------------
     |
-    | A pair of devices is considered linked once they share at least
-    | `shared_account_threshold` accounts. Severity bands are used by the
-    | device map to colour clusters.
+    | A pair of entities is considered linked once they share at least
+    | `shared_attribute_threshold` attributes. Severity bands are used by the
+    | entity map to colour clusters.
     |
     */
-    'shared_account_threshold' => 2,
+    'shared_attribute_threshold' => 2,
 
     'severity' => [
         'critical' => 100,
@@ -107,7 +107,7 @@ return [
     | Client privacy
     |--------------------------------------------------------------------------
     |
-    | Account ids and device fingerprints are never exposed in client view.
+    | Attribute ids and entity fingerprints are never exposed in client view.
     |
     */
     'client' => [

@@ -2,29 +2,29 @@
 
 declare(strict_types=1);
 
-namespace SolutionForest\FilamentNetworkExplorer\Pages;
+namespace SolutionForest\FilamentNetworkExplorer\Pages\Client;
 
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Filament\Widgets\Widget;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\AuthorizesNetworkExplorerAccess;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\HasNetworkExplorerNavigation;
-use SolutionForest\FilamentNetworkExplorer\Widgets\DeviceRelationshipMapWidget;
+use SolutionForest\FilamentNetworkExplorer\Widgets\EntityRelationshipMapWidget;
 
-class DeviceRelationshipMap extends Page
+class EntityRelationshipMap extends Page
 {
     use AuthorizesNetworkExplorerAccess;
     use HasNetworkExplorerNavigation;
 
-    protected static ?string $navigationLabel = 'Device relationship map';
+    protected static ?string $navigationLabel = 'Shared entity report';
 
-    protected static ?string $title = 'Device · Account relationship map';
+    protected static ?string $title = 'Shared entity report';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-cube';
 
     protected static ?int $navigationSort = 10;
 
-    protected string $view = 'network-explorer::pages.device-relationship-map';
+    protected string $view = 'network-explorer::pages.entity-relationship-map';
 
     public function getMaxContentWidth(): Width|string|null
     {
@@ -33,7 +33,7 @@ class DeviceRelationshipMap extends Page
 
     protected static function expectsClientView(): bool
     {
-        return false;
+        return true;
     }
 
     /**
@@ -41,6 +41,6 @@ class DeviceRelationshipMap extends Page
      */
     public function getGraphWidget(): string
     {
-        return DeviceRelationshipMapWidget::class;
+        return EntityRelationshipMapWidget::class;
     }
 }

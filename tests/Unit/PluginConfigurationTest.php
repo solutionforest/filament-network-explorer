@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use Filament\Panel;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
-use SolutionForest\FilamentNetworkExplorer\Pages\Client\DeviceRelationshipMap as ClientDeviceRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
-use SolutionForest\FilamentNetworkExplorer\Pages\DeviceRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\EntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
 
 it('exposes a stable plugin id', function (): void {
@@ -18,9 +18,9 @@ it('registers the administrative pages by default', function (): void {
     $panel->plugin(NetworkExplorerPlugin::make());
 
     expect($panel->getPages())
-        ->toContain(DeviceRelationshipMap::class)
+        ->toContain(EntityRelationshipMap::class)
         ->toContain(ReferralNetworkExplorer::class)
-        ->not->toContain(ClientDeviceRelationshipMap::class);
+        ->not->toContain(ClientEntityRelationshipMap::class);
 });
 
 it('registers the scoped client pages when client view is enabled', function (): void {
@@ -28,21 +28,21 @@ it('registers the scoped client pages when client view is enabled', function ():
     $panel->plugin(NetworkExplorerPlugin::make()->clientView());
 
     expect($panel->getPages())
-        ->toContain(ClientDeviceRelationshipMap::class)
+        ->toContain(ClientEntityRelationshipMap::class)
         ->toContain(ClientReferralNetworkExplorer::class)
-        ->not->toContain(DeviceRelationshipMap::class);
+        ->not->toContain(EntityRelationshipMap::class);
 });
 
 it('can disable each explorer independently', function (): void {
     $panel = Panel::make()->id('admin');
     $panel->plugin(
         NetworkExplorerPlugin::make()
-            ->deviceMap(false)
+            ->entityMap(false)
             ->referralExplorer(true),
     );
 
     expect($panel->getPages())
-        ->not->toContain(DeviceRelationshipMap::class)
+        ->not->toContain(EntityRelationshipMap::class)
         ->toContain(ReferralNetworkExplorer::class);
 });
 
@@ -50,7 +50,7 @@ it('can disable every explorer', function (): void {
     $panel = Panel::make()->id('admin');
     $panel->plugin(
         NetworkExplorerPlugin::make()
-            ->deviceMap(false)
+            ->entityMap(false)
             ->referralExplorer(false),
     );
 
@@ -87,25 +87,25 @@ it('applies fluent navigation and cache setters', function (): void {
         ->navigationIcon('heroicon-o-shield-exclamation')
         ->navigationSort(42)
         ->cacheTtl(120)
-        ->sharedAccountThreshold(5)
+        ->sharedAttributeThreshold(5)
         ->maxNodesPerView(250);
 
     expect($plugin->getNavigationGroup())->toBe('Fraud')
         ->and($plugin->getNavigationIcon())->toBe('heroicon-o-shield-exclamation')
         ->and($plugin->getNavigationSort())->toBe(42)
         ->and($plugin->getCacheTtl())->toBe(120)
-        ->and($plugin->getSharedAccountThreshold())->toBe(5)
+        ->and($plugin->getSharedAttributeThreshold())->toBe(5)
         ->and($plugin->getMaxNodesPerView())->toBe(250);
 });
 
 it('falls back to the package config values', function (): void {
     config()->set('network-explorer.client_view', true);
-    config()->set('network-explorer.views.device_map', false);
+    config()->set('network-explorer.views.entity_map', false);
     config()->set('network-explorer.cache.ttl', 45);
 
     $plugin = NetworkExplorerPlugin::make();
 
     expect($plugin->isClientView())->toBeTrue()
-        ->and($plugin->hasDeviceMap())->toBeFalse()
+        ->and($plugin->hasEntityMap())->toBeFalse()
         ->and($plugin->getCacheTtl())->toBe(45);
 });

@@ -12,7 +12,7 @@ use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
 uses(RefreshDatabase::class);
 
 it('creates every read model table', function (): void {
-    foreach (['device_clusters', 'device_cluster_members', 'device_links', 'referral_closure', 'referral_stats'] as $table) {
+    foreach (['entity_clusters', 'entity_cluster_members', 'entity_links', 'referral_closure', 'referral_stats'] as $table) {
         expect(Schema::hasTable($table))->toBeTrue("Expected table [{$table}] to exist.");
     }
 });
@@ -20,9 +20,9 @@ it('creates every read model table', function (): void {
 it('seeds the demo graph dataset', function (): void {
     app(DemoGraphSeeder::class)->run();
 
-    expect(DB::table('device_clusters')->count())->toBe(1)
-        ->and(DB::table('device_cluster_members')->count())->toBe(2)
-        ->and(DB::table('device_links')->count())->toBe(1)
+    expect(DB::table('entity_clusters')->count())->toBe(1)
+        ->and(DB::table('entity_cluster_members')->count())->toBe(2)
+        ->and(DB::table('entity_links')->count())->toBe(1)
         ->and(DB::table('referral_stats')->count())->toBe(1)
         ->and(DB::table('referral_closure')->count())->toBe(9);
 });
@@ -32,7 +32,7 @@ it('runs the demo importer command', function (): void {
         ->expectsOutputToContain('Demo graph data imported.')
         ->assertSuccessful();
 
-    expect(DB::table('device_clusters')->count())->toBe(1);
+    expect(DB::table('entity_clusters')->count())->toBe(1);
 });
 
 it('stores and retrieves graph payloads through the cache contract', function (): void {

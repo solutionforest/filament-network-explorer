@@ -11,7 +11,7 @@ final readonly class ReferralNode
         public ?int $depth = null,
         public int $directReferrals = 0,
         public int $downstreamReach = 0,
-        public bool $onSharedDevice = false,
+        public bool $onSharedEntity = false,
         public bool $selfReferral = false,
         public ?Coordinates $position = null,
         public bool $identifiersRedacted = false,

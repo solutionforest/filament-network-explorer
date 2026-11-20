@@ -6,11 +6,11 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceCluster;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceLink;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceNode;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityLink;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
@@ -23,13 +23,13 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
  * data source without writing any integration code. Applications with an
  * existing schema can rebind the contract instead.
  */
-final class ReadModelDeviceGraphSource implements DeviceGraphSource
+final class ReadModelEntityGraphSource implements EntityGraphSource
 {
     public function __construct(private readonly NetworkExplorerConfig $config) {}
 
     public function clusters(GraphScope $scope): array
     {
-        $table = $this->config->tables()->deviceClusters;
+        $table = $this->config->tables()->entityClusters;
 
         if (! Schema::hasTable($table)) {
             return [];
@@ -53,9 +53,9 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
         return $clusters;
     }
 
-    public function cluster(string $clusterId, GraphScope $scope): ?DeviceCluster
+    public function cluster(string $clusterId, GraphScope $scope): ?EntityCluster
     {
-        $table = $this->config->tables()->deviceClusters;
+        $table = $this->config->tables()->entityClusters;
 
         if (! Schema::hasTable($table)) {
             return null;
@@ -67,15 +67,15 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
             return null;
         }
 
-        $devices = $this->devices($clusterId, $scope);
+        $entities = $this->entities($clusterId, $scope);
         $links = $this->links($clusterId, $scope);
 
-        return $this->mapCluster(Row::toArray($row), $devices, $links);
+        return $this->mapCluster(Row::toArray($row), $entities, $links);
     }
 
-    public function devices(string $clusterId, GraphScope $scope): array
+    public function entities(string $clusterId, GraphScope $scope): array
     {
-        $table = $this->config->tables()->deviceClusterMembers;
+        $table = $this->config->tables()->entityClusterMembers;
 
         if (! Schema::hasTable($table)) {
             return [];
@@ -83,40 +83,40 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
 
         $rows = DB::table($table)
             ->where('cluster_id', $clusterId)
-            ->orderBy('device_id')
+            ->orderBy('entity_id')
             ->offset(max(0, $scope->offset))
             ->limit(max(1, $scope->limit))
             ->get();
 
-        $devices = [];
+        $entities = [];
 
         foreach ($rows as $row) {
             $data = Row::toArray($row);
 
-            $devices[] = new DeviceNode(
-                id: Row::string($data, 'device_id'),
+            $entities[] = new EntityNode(
+                id: Row::string($data, 'entity_id'),
                 fingerprint: Row::string($data, 'fingerprint'),
                 model: Row::string($data, 'model'),
                 os: Row::string($data, 'os'),
-                accountCount: Row::int($data, 'account_count'),
-                accounts: Row::stringList($data, 'accounts'),
+                attributeCount: Row::int($data, 'attribute_count'),
+                attributes: Row::stringList($data, 'attributes'),
                 position: $this->coordinates($data),
             );
         }
 
-        return $devices;
+        return $entities;
     }
 
-    public function accounts(string $deviceId, GraphScope $scope): array
+    public function attributes(string $entityId, GraphScope $scope): array
     {
-        $table = $this->config->tables()->deviceClusterMembers;
+        $table = $this->config->tables()->entityClusterMembers;
 
         if (! Schema::hasTable($table)) {
             return [];
         }
 
         $row = DB::table($table)
-            ->where('device_id', $deviceId)
+            ->where('entity_id', $entityId)
             ->orderBy('cluster_id')
             ->first();
 
@@ -124,12 +124,12 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
             return [];
         }
 
-        return Row::stringList(Row::toArray($row), 'accounts');
+        return Row::stringList(Row::toArray($row), 'attributes');
     }
 
     public function links(string $clusterId, GraphScope $scope): array
     {
-        $table = $this->config->tables()->deviceLinks;
+        $table = $this->config->tables()->entityLinks;
 
         if (! Schema::hasTable($table)) {
             return [];
@@ -137,8 +137,8 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
 
         $rows = DB::table($table)
             ->where('cluster_id', $clusterId)
-            ->orderBy('device_a')
-            ->orderBy('device_b')
+            ->orderBy('entity_a')
+            ->orderBy('entity_b')
             ->offset(max(0, $scope->offset))
             ->limit(max(1, $scope->limit))
             ->get();
@@ -148,9 +148,9 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
         foreach ($rows as $row) {
             $data = Row::toArray($row);
 
-            $links[] = new DeviceLink(
-                deviceA: Row::string($data, 'device_a'),
-                deviceB: Row::string($data, 'device_b'),
+            $links[] = new EntityLink(
+                entityA: Row::string($data, 'entity_a'),
+                entityB: Row::string($data, 'entity_b'),
                 weight: Row::int($data, 'weight'),
             );
         }
@@ -163,9 +163,9 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
         $tables = $this->config->tables();
 
         $parts = [
-            $this->tableRevision($tables->deviceClusters),
-            $this->tableRevision($tables->deviceClusterMembers),
-            $this->tableRevision($tables->deviceLinks),
+            $this->tableRevision($tables->entityClusters),
+            $this->tableRevision($tables->entityClusterMembers),
+            $this->tableRevision($tables->entityLinks),
         ];
 
         return md5(implode('|', $parts));
@@ -173,44 +173,44 @@ final class ReadModelDeviceGraphSource implements DeviceGraphSource
 
     /**
      * @param  array<array-key, mixed>  $data
-     * @param  list<DeviceNode>  $devices
-     * @param  list<DeviceLink>  $links
+     * @param  list<EntityNode>  $entities
+     * @param  list<EntityLink>  $links
      */
-    private function mapCluster(array $data, array $devices = [], array $links = []): DeviceCluster
+    private function mapCluster(array $data, array $entities = [], array $links = []): EntityCluster
     {
-        return new DeviceCluster(
+        return new EntityCluster(
             id: Row::string($data, 'id'),
             rank: Row::int($data, 'rank'),
-            deviceCount: Row::int($data, 'device_count'),
-            accountCount: Row::int($data, 'account_count'),
-            sharedAccountCount: Row::int($data, 'shared_account_count'),
+            entityCount: Row::int($data, 'entity_count'),
+            attributeCount: Row::int($data, 'attribute_count'),
+            sharedAttributeCount: Row::int($data, 'shared_attribute_count'),
             duplicateNameCount: Row::int($data, 'duplicate_name_count'),
             severity: Row::string($data, 'severity', 'low'),
-            devices: $devices,
+            entities: $entities,
             links: $links,
-            center: $this->center($devices),
+            center: $this->center($entities),
         );
     }
 
     /**
-     * @param  list<DeviceNode>  $devices
+     * @param  list<EntityNode>  $entities
      */
-    private function center(array $devices): ?Coordinates
+    private function center(array $entities): ?Coordinates
     {
         $count = 0;
         $x = 0.0;
         $y = 0.0;
         $z = 0.0;
 
-        foreach ($devices as $device) {
-            if (! $device->position instanceof Coordinates) {
+        foreach ($entities as $entity) {
+            if (! $entity->position instanceof Coordinates) {
                 continue;
             }
 
             $count++;
-            $x += $device->position->x;
-            $y += $device->position->y;
-            $z += $device->position->z;
+            $x += $entity->position->x;
+            $y += $entity->position->y;
+            $z += $entity->position->z;
         }
 
         if ($count === 0) {

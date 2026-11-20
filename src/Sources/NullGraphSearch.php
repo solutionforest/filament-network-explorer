@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceNode;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 
 final class NullGraphSearch implements GraphSearch
 {
@@ -14,7 +14,7 @@ final class NullGraphSearch implements GraphSearch
         return [];
     }
 
-    public function device(string $deviceId): ?DeviceNode
+    public function entity(string $entityId): ?EntityNode
     {
         return null;
     }
