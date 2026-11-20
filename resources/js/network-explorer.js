@@ -1,0 +1,569 @@
+// Entry point for the framework-free renderer mounted by Filament's
+// `HasJsRenderer`. Filament imports this module and calls the default export
+// with `{ host, props, utilities }`; we return `{ update, destroy }`.
+//
+// It fetches the milestone 3 endpoints, builds the pure scene data, then hands
+// it to the WebGL renderer or the 2D canvas fallback.
+
+import { createCanvas2DRenderer } from './lib/fallback-2d.js'
+import { buildDeviceScene, buildReferralScene } from './lib/graph-data.js'
+import { formatCount } from './lib/layout.js'
+import {
+    createDetailPanel,
+    createSearchBar,
+    createTooltip,
+    el,
+    injectStyles,
+    renderNetworkCards,
+} from './lib/ui.js'
+import { createWebGLRenderer, isWebGLAvailable } from './lib/webgl-renderer.js'
+
+function normalise(configuration = {}) {
+    const thresholds = configuration.thresholds ?? {}
+
+    return {
+        kind: configuration.kind === 'referral-explorer' ? 'referral-explorer' : 'device-map',
+        mode: configuration.mode ?? 'admin',
+        redactIdentifiers: configuration.redact_identifiers === true,
+        thresholds: {
+            shared: Number(thresholds.shared_accounts ?? 2),
+            critical: Number(thresholds.critical ?? 100),
+            warning: Number(thresholds.warning ?? 40),
+        },
+        endpoints: {
+            overview: configuration.endpoints?.overview ?? null,
+            network: configuration.endpoints?.network ?? null,
+            deviceAccounts: configuration.endpoints?.device_accounts ?? null,
+            search: configuration.endpoints?.search ?? null,
+        },
+    }
+}
+
+function replaceToken(url, token, value) {
+    if (!url) {
+        return url
+    }
+
+    return url.replace(token, encodeURIComponent(String(value)))
+}
+
+function withQuery(url, key, value) {
+    if (!url) {
+        return url
+    }
+
+    const separator = url.includes('?') ? '&' : '?'
+
+    return `${url}${separator}${key}=${encodeURIComponent(String(value))}`
+}
+
+function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function currentlyDark() {
+    const root = document.documentElement
+
+    return root.classList.contains('dark')
+        || root.getAttribute('data-theme') === 'dark'
+        || root.style.colorScheme === 'dark'
+}
+
+export default function mount({ host, props }) {
+    injectStyles()
+
+    let configuration = normalise(props?.configuration)
+    let destroyed = false
+    let controller = null
+    let renderer = null
+    let currentScene = null
+    let overview = null
+    let themeObserver = null
+    let mediaQuery = null
+    let reducedMotion = prefersReducedMotion()
+    const usesWebGL = isWebGLAvailable()
+
+    const root = el('div', 'network-explorer')
+
+    const toolbar = el('div', 'network-explorer__toolbar')
+    const stats = el('p', 'network-explorer__stats')
+    const spacer = el('span', 'network-explorer__spacer')
+    toolbar.append(stats, spacer)
+
+    const backButton = el('button', 'network-explorer__button', 'Back to networks')
+    backButton.type = 'button'
+    backButton.hidden = true
+    toolbar.append(backButton)
+
+    const resetButton = el('button', 'network-explorer__button', 'Reset view')
+    resetButton.type = 'button'
+    resetButton.hidden = true
+    toolbar.append(resetButton)
+
+    let searchBar = null
+
+    if (configuration.kind === 'device-map') {
+        searchBar = createSearchBar(toolbar, {
+            placeholder: 'Search devices, accounts, models',
+            onSubmit: (query) => runSearch(query),
+        })
+    }
+
+    const badges = el('p', 'network-explorer__badges')
+    const status = el('p', 'network-explorer__status', 'Loading overview…')
+    status.setAttribute('aria-live', 'polite')
+
+    const cards = el('div', 'network-explorer__cards')
+    cards.hidden = configuration.kind !== 'referral-explorer'
+
+    const stage = el('div', 'network-explorer__stage')
+    stage.hidden = configuration.kind === 'referral-explorer'
+
+    const tooltip = createTooltip(stage)
+    const detail = createDetailPanel(stage)
+
+    const legendRow = el('div', 'network-explorer__legend')
+    const note = el('p', 'network-explorer__note')
+
+    root.append(toolbar, badges, status, cards, stage, legendRow, note)
+
+    host.append(root)
+
+    status.textContent = usesWebGL
+        ? 'Loading overview…'
+        : 'WebGL is unavailable — using the 2D canvas fallback.'
+
+    function renderConfiguration() {
+        const mode = configuration.mode === 'client' ? 'client' : 'admin'
+        const redaction = configuration.redactIdentifiers ? 'identifiers redacted' : 'full identifiers'
+        const { shared, critical, warning } = configuration.thresholds
+
+        badges.textContent = `${mode} · ${redaction} · shared ≥ ${shared} · critical ≥ ${critical} · warning ≥ ${warning}`
+
+        legendRow.replaceChildren(
+            ...(configuration.kind === 'device-map'
+                ? [
+                    legendSwatch('critical', '#ef4444', `≥ ${critical} accounts`),
+                    legendSwatch('warning', '#f59e0b', `≥ ${warning} accounts`),
+                    legendSwatch('normal', '#3b82f6', 'device'),
+                ]
+                : [
+                    legendSwatch('root', '#a855f7', 'root'),
+                    legendSwatch('self', '#ef4444', 'self-referral'),
+                    legendSwatch('device', '#3b82f6', 'on shared device'),
+                    legendSwatch('other', '#94a3b8', 'user'),
+                ]),
+        )
+    }
+
+    function legendSwatch(key, colour, label) {
+        const item = document.createElement('span')
+        const swatch = document.createElement('span')
+        swatch.className = 'network-explorer__swatch'
+        swatch.style.background = colour
+        swatch.dataset.kind = key
+        item.append(swatch, document.createTextNode(label))
+
+        return item
+    }
+
+    function setStats(pairs) {
+        stats.replaceChildren()
+
+        for (const pair of pairs) {
+            const entry = document.createElement('span')
+            const strong = el('strong', null, formatCount(pair[1]))
+            entry.append(strong, document.createTextNode(` ${pair[0]}`))
+            stats.append(entry)
+        }
+    }
+
+    async function fetchJson(url, signal) {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+            signal,
+        })
+
+        if (!response.ok) {
+            throw new Error(`Request failed with ${response.status}`)
+        }
+
+        return response.json()
+    }
+
+    function ensureRenderer(scene) {
+        currentScene = scene
+
+        if (!renderer) {
+            const options = {
+                container: stage,
+                scene,
+                isDark: currentlyDark(),
+                reducedMotion,
+                onHover: handleHover,
+                onSelect: handleSelect,
+            }
+
+            renderer = usesWebGL ? createWebGLRenderer(options) : createCanvas2DRenderer(options)
+            resetButton.hidden = false
+
+            if (!usesWebGL) {
+                note.textContent = '3D is unavailable in this browser; showing a 2D projection with the same data.'
+            }
+
+            return
+        }
+
+        renderer.update(scene)
+    }
+
+    function handleHover(node, event) {
+        if (!node || !event) {
+            tooltip.hide()
+            return
+        }
+
+        if (configuration.kind === 'device-map') {
+            const meta = node.meta ?? {}
+            tooltip.show(
+                node.label ?? meta.id ?? 'Device',
+                [
+                    `${meta.os ?? 'unknown'} · ${formatCount(meta.accountCount ?? 0)} accounts`,
+                    `Ring #${meta.ringRank ?? '—'}`,
+                ],
+                event.clientX,
+                event.clientY,
+            )
+
+            return
+        }
+
+        const meta = node.meta ?? {}
+        const lines = [
+            meta.depth === null || meta.depth === undefined ? 'Root user' : `Depth ${meta.depth}`,
+            `${formatCount(meta.direct ?? 0)} direct · ${formatCount(meta.downstream ?? 0)} downstream`,
+        ]
+
+        if (meta.selfReferral) {
+            lines.push('Self-referral')
+        }
+
+        if (meta.onSharedDevice) {
+            lines.push('On a shared device')
+        }
+
+        tooltip.show(node.id, lines, event.clientX, event.clientY)
+    }
+
+    async function handleSelect(node) {
+        if (configuration.kind === 'device-map') {
+            await openDevice(node)
+            return
+        }
+
+        const meta = node.meta ?? {}
+        detail.open({
+            heading: `User ${meta.id}`,
+            rows: [
+                { label: 'Depth', value: meta.depth === null || meta.depth === undefined ? 'Root' : String(meta.depth) },
+                { label: 'Direct referrals', value: formatCount(meta.direct ?? 0) },
+                { label: 'Downstream reach', value: formatCount(meta.downstream ?? 0) },
+                { label: 'On shared device', value: meta.onSharedDevice ? 'Yes' : 'No' },
+                { label: 'Self-referral', value: meta.selfReferral ? 'Yes' : 'No' },
+            ],
+        })
+    }
+
+    async function openDevice(node) {
+        const meta = node.meta ?? {}
+        detail.loading(`Device ${meta.id}`)
+
+        const url = replaceToken(configuration.endpoints.deviceAccounts, '__DEVICE__', meta.id)
+
+        if (!url) {
+            renderDeviceDetail(node, [])
+            return
+        }
+
+        const request = new AbortController()
+
+        try {
+            const payload = await fetchJson(url, request.signal)
+            const device = payload.device ?? meta
+            renderDeviceDetail(
+                {
+                    meta: {
+                        ...meta,
+                        id: device.id ?? meta.id,
+                        model: device.model ?? meta.model,
+                        os: device.os ?? meta.os,
+                        accountCount: device.account_count ?? meta.accountCount,
+                        fingerprint: device.fingerprint ?? meta.fingerprint,
+                    },
+                },
+                Array.isArray(payload.accounts) ? payload.accounts : [],
+            )
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return
+            }
+
+            detail.open({
+                heading: `Device ${meta.id}`,
+                rows: [
+                    { label: 'Model', value: meta.model || '—' },
+                    { label: 'Accounts', value: formatCount(meta.accountCount ?? 0) },
+                ],
+                listTitle: 'Accounts',
+                items: ['Unable to load account list.'],
+            })
+        }
+    }
+
+    function renderDeviceDetail(node, accounts) {
+        const meta = node.meta ?? {}
+        const rows = [
+            { label: 'Model', value: meta.model || '—' },
+            { label: 'OS', value: meta.os || '—' },
+            { label: 'Accounts', value: formatCount(meta.accountCount ?? accounts.length) },
+            { label: 'Ring', value: `#${meta.ringRank ?? '—'}` },
+        ]
+
+        if (meta.fingerprint) {
+            rows.push({ label: 'Fingerprint', value: meta.fingerprint })
+        }
+
+        detail.open({
+            heading: meta.model || `Device ${meta.id}`,
+            rows,
+            listTitle: 'Accounts',
+            items: accounts.length > 0 ? accounts.map(String) : ['No accounts on record.'],
+        })
+    }
+
+    async function runSearch(query) {
+        const url = withQuery(configuration.endpoints.search, 'q', query)
+
+        if (!url) {
+            return
+        }
+
+        searchBar.setLoading()
+        controller?.abort()
+        controller = new AbortController()
+
+        try {
+            const payload = await fetchJson(url, controller.signal)
+            const results = Array.isArray(payload.results) ? payload.results : []
+
+            searchBar.setResults(results, (entry) => {
+                searchBar.clearResults()
+                handleSearchPick(entry)
+            })
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                searchBar.setResults([], () => {})
+                status.textContent = 'Search failed. Please try again.'
+            }
+        }
+    }
+
+    function handleSearchPick(entry) {
+        if (entry.type === 'device') {
+            const scene = currentScene
+            const node = scene?.nodes?.find((candidate) => candidate.id === entry.id)
+
+            if (node && renderer) {
+                renderer.focusNode(entry.id)
+                openDevice(node)
+                return
+            }
+        }
+
+        detail.open({
+            heading: `${entry.type ?? 'Result'} ${entry.id}`,
+            rows: [{ label: 'Type', value: entry.type ?? '—' }],
+        })
+    }
+
+    function renderOverview() {
+        if (!overview) {
+            return
+        }
+
+        if (configuration.kind === 'device-map') {
+            const totals = overview.device_map?.totals ?? {}
+            setStats([
+                ['clusters', totals.clusters ?? 0],
+                ['devices', totals.devices ?? 0],
+                ['accounts', totals.accounts ?? 0],
+            ])
+
+            const scene = buildDeviceScene(overview.device_map, configuration.thresholds)
+            stage.hidden = false
+            ensureRenderer(scene)
+            status.textContent = scene.nodes.length === 0 ? 'No device clusters have been imported yet.' : ''
+            status.hidden = scene.nodes.length !== 0
+
+            return
+        }
+
+        const totals = overview.referral?.totals ?? {}
+        setStats([
+            ['networks', totals.networks ?? 0],
+            ['users', totals.users ?? 0],
+        ])
+
+        renderNetworkCards(cards, overview.referral?.networks ?? [], (network) => {
+            selectNetwork(network)
+        })
+        cards.hidden = false
+        stage.hidden = true
+        backButton.hidden = true
+        resetButton.hidden = true
+        status.hidden = true
+    }
+
+    async function loadOverview() {
+        const url = configuration.endpoints.overview
+
+        if (!url) {
+            status.textContent = 'No overview endpoint configured.'
+            return
+        }
+
+        controller?.abort()
+        controller = new AbortController()
+
+        try {
+            overview = await fetchJson(url, controller.signal)
+            status.textContent = ''
+            renderOverview()
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return
+            }
+
+            status.hidden = false
+            status.textContent = 'Unable to load overview data.'
+        }
+    }
+
+    async function selectNetwork(network) {
+        const url = replaceToken(configuration.endpoints.network, '__NETWORK__', network.id)
+
+        if (!url) {
+            return
+        }
+
+        detail.close()
+        controller?.abort()
+        controller = new AbortController()
+        status.hidden = false
+        status.textContent = `Loading network ${network.id}…`
+
+        try {
+            const payload = await fetchJson(url, controller.signal)
+            const scene = buildReferralScene(payload, configuration.thresholds)
+
+            cards.hidden = true
+            stage.hidden = false
+            backButton.hidden = false
+            ensureRenderer(scene)
+
+            const summary = payload.summary ?? network
+            setStats([
+                ['users', summary.size ?? scene.nodes.length],
+                ['max depth', summary.max_depth ?? 0],
+                ['max reach', summary.max_tot ?? 0],
+            ])
+            status.textContent = ''
+            status.hidden = true
+            note.textContent = `Network ${summary.id} · ${scene.nodes.length} nodes · arrows point referrer → invitee`
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return
+            }
+
+            status.textContent = 'Unable to load that network.'
+        }
+    }
+
+    function goBack() {
+        if (configuration.kind !== 'referral-explorer') {
+            return
+        }
+
+        cards.hidden = false
+        stage.hidden = true
+        backButton.hidden = true
+        resetButton.hidden = true
+        note.textContent = ''
+        detail.close()
+        renderOverview()
+    }
+
+    function resetView() {
+        if (currentScene && renderer) {
+            renderer.update(currentScene)
+        }
+    }
+
+    backButton.addEventListener('click', goBack)
+    resetButton.addEventListener('click', resetView)
+
+    const observerCallback = () => {
+        if (renderer) {
+            renderer.setTheme(currentlyDark())
+        }
+    }
+
+    themeObserver = new MutationObserver(observerCallback)
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-theme', 'style'],
+    })
+
+    if (typeof window.matchMedia === 'function') {
+        mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+        const onChange = (event) => {
+            reducedMotion = event.matches
+        }
+
+        if (typeof mediaQuery.addEventListener === 'function') {
+            mediaQuery.addEventListener('change', onChange)
+        } else if (typeof mediaQuery.addListener === 'function') {
+            mediaQuery.addListener(onChange)
+        }
+    }
+
+    renderConfiguration()
+    loadOverview()
+
+    return {
+        update(nextProps) {
+            const next = normalise(nextProps?.configuration)
+
+            if (JSON.stringify(next) === JSON.stringify(configuration)) {
+                return
+            }
+
+            configuration = next
+            renderConfiguration()
+            loadOverview()
+        },
+        destroy() {
+            destroyed = true
+            controller?.abort()
+            themeObserver?.disconnect()
+            themeObserver = null
+            mediaQuery = null
+            renderer?.dispose()
+            renderer = null
+            tooltip.hide()
+            root.remove()
+        },
+    }
+}

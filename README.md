@@ -15,11 +15,12 @@ aware, ships a read-only client mode that redacts account identifiers and
 fingerprints, and keeps every piece of state request scoped so it is safe under
 Laravel Octane.
 
-> **Status: milestone 3 — data endpoints and JS wiring.** The plugin skeleton,
-> generic read-model sources, source contracts, config, migrations, demo seeder,
-> HTTP data endpoints, `HasJsRenderer` widgets, and the Pest/PHPStan toolchain
-> are in place. The three.js visualisations replace the placeholder renderer in
-> milestone 4.
+> **Status: milestone 4 — three.js frontend.** The plugin skeleton, generic
+> read-model sources, source contracts, config, migrations, demo seeder, HTTP
+> data endpoints, `HasJsRenderer` widgets, the Pest/PHPStan toolchain, and both
+> three.js explorers (device relationship map and referral network explorer) are
+> in place. Remaining: Octane/client hardening pass, expanded test suite, and the
+> README screenshot/video.
 
 ## Architecture
 
@@ -191,9 +192,104 @@ the frontend needs:
 ```
 
 The module is registered with `FilamentAsset` as `network-explorer`; run
-`php artisan filament:assets` after installing or updating the package. The
-milestone 3 module renders a data preview to prove the plumbing; milestone 4
-replaces it with the three.js map and referral explorer.
+`php artisan filament:assets` after installing or updating the package. It is a
+framework-free ES module: Filament imports it, calls its default `mount()` with
+`{ host, props, utilities }`, and keeps the returned `update()` / `destroy()`
+lifecycle.
+
+## Frontend
+
+Both explorers are rendered by the same module from the payloads above. There
+is no build step for consumers — the bundled module is committed to
+`resources/dist/` and published like any other Filament asset.
+
+### Device relationship map
+
+- Rings of devices: ring centres sit on a golden-angle (phyllotaxis) spiral and
+  each ring's devices are distributed on a Fibonacci sphere, both computed in
+  the browser from the overview payload.
+- Shared-account edges are drawn between devices; edge weight is encoded as a
+  blue → red blend (merged lines share one material, so weight is baked into
+  colour rather than per-edge opacity).
+- Device radius scales with `√accounts`; devices at or above the critical
+  threshold are red with a pulsing halo.
+- Hover shows a tooltip and emphasises the hovered ring (other rings dim); click
+  loads the device's account list from the device-accounts endpoint into the
+  detail panel; the toolbar search queries the server-side search endpoint and
+  focuses a matching device.
+
+### Referral network explorer
+
+- Overview shows network cards (size, depth, reach, self-referral and on-device
+  badges) built from the overview payload; opening a card fetches that single
+  network.
+- Nodes are laid out on vertical layers by depth, spread across a disc per
+  layer. Node radius scales with downstream reach; roots are purple,
+  self-referrals red and on-shared-device nodes blue.
+- Edges are rendered as arrows pointing referrer → invitee (instanced cone
+  heads), the behaviour the original demo's copy promised but did not implement.
+- Hover shows depth / direct / downstream; click opens the node detail panel.
+
+### Rendering and lifecycle constraints
+
+- **Two draw calls per graph type**: nodes are one `InstancedMesh`, edges are one
+  merged `LineSegments` geometry, and arrows are one `InstancedMesh` of cones.
+  Nothing is allocated per node or per edge.
+- **Container sizing**: the renderer measures its stage with `ResizeObserver`
+  (never `innerWidth` / `innerHeight`), caps `devicePixelRatio` at 2, and resizes
+  with the Filament layout and sidebar.
+- **Responsive**: the detail panel is a side drawer on desktop and a bottom
+  sheet under 768px; interactive controls are at least 44px tall.
+- **Reduced motion**: `prefers-reduced-motion` disables auto-rotate and the halo
+  pulse.
+- **Dark mode**: the scene background/fog and the DOM chrome follow Filament's
+  `.dark` class via a `MutationObserver`, so toggling the theme re-colours the
+  canvas.
+- **2D fallback**: when WebGL is unavailable the same scene data is drawn on a
+  Canvas 2D context (top-down for the device map, side-on for referral layers)
+  with pan, zoom, hover and click, and a note explains the fallback.
+- **Octane**: the module keeps all state in the `mount()` closure; `destroy()`
+  disposes geometries, materials, the renderer, observers and listeners.
+
+### Building the module
+
+Source lives in `resources/js/` (pure math in `lib/layout.js` and
+`lib/graph-data.js`; the three.js and Canvas renderers in
+`lib/webgl-renderer.js` and `lib/fallback-2d.js`). The committed bundle is built
+with esbuild:
+
+```bash
+npm install
+npm run build   # writes resources/dist/network-explorer.js
+npm test        # Node unit tests for the pure layout / scene helpers
+```
+
+### Manual frontend checklist
+
+Pest and the Node tests cannot verify WebGL output, so verify the shipped
+behaviour in a browser with demo data imported:
+
+- [ ] `php artisan network-explorer:import-demo` then open both pages in the
+      admin panel; device map shows a ring with two devices joined by an edge,
+      referral explorer shows one network card.
+- [ ] Device map: drag orbits, wheel zooms, pinch zooms on touch, hover shows a
+      tooltip and dims other rings, clicking a device opens its account list.
+- [ ] Device map search finds `demo-device-a` and `Pixel 8`, focuses the device
+      and opens its detail panel.
+- [ ] Referral explorer: network card opens the graph, arrows point from referrer
+      to invitee, hover shows metrics, clicking a node opens details, "Back to
+      networks" returns to the cards.
+- [ ] Resize the window and toggle the Filament sidebar: the canvas resizes with
+      its container and never leaves a blank or fixed-size viewport.
+- [ ] Toggle Filament dark mode: the canvas background and chrome both switch.
+- [ ] Narrow to under 768px: the detail panel becomes a bottom sheet, controls
+      remain at least 44px tall.
+- [ ] Enable the OS "reduce motion" setting: auto-rotate and the critical halo
+      pulse stop.
+- [ ] Disable WebGL (browser flag or `chrome://gpu` override): the 2D fallback
+      renders with a visible note, and hover/click still work.
+- [ ] Open the client panel: identifiers are redacted in the tooltip and detail
+      panel, and the admin pages are not reachable.
 
 ## Registering the plugin
 
@@ -329,6 +425,12 @@ composer pest -- --filter=Demo
 - `tests/Feature/Http/GraphEndpointsTest.php` — overview, network, device-account,
   and search payloads; auth and optional Gate access; client redaction; 404s;
   ETag/304; renderer configuration; and page rendering through the JS widget.
+- `tests/Feature/FrontendAssetTest.php` — the committed bundle is a real ES
+  module (default export, instancing, merged lines, container sizing) and the
+  layout/scene helpers stay free of DOM and three.js.
+- `tests/js/*.test.mjs` (`npm test`) — Node unit tests for the pure spiral /
+  sphere / layer layout maths, severity and edge colours, and the scene builders
+  (including empty and malformed payloads).
 
 ## Octane and multi-panel guarantees
 
@@ -348,6 +450,10 @@ composer pest -- --filter=Demo
 composer install
 composer test       # Pest + PHPStan level 10
 composer pint       # code style
+
+npm install
+npm test            # Node unit tests for the pure layout / scene helpers
+npm run build       # rebuild resources/dist/network-explorer.js after JS changes
 ```
 
 `phpstan.neon.dist` runs at level 10 with an empty baseline over `src` and
@@ -360,7 +466,7 @@ than static analysis.
 1. **Scaffold** — plugin, panels, contracts, config, read-model migrations, generic sources, demo seeder, Pest + PHPStan level 10.
 2. SQL aggregation jobs and typed payload DTOs.
 3. **Done** — `HasJsRenderer` widgets, HTTP data endpoints, ETag caching, server-side search, client-mode redaction.
-4. three.js frontend: device map and referral explorer, orbit/zoom/hover/click/search, arrows, node detail, responsive layout, 2D fallback.
+4. **Done** — three.js frontend: device map and referral explorer, orbit/zoom/hover/click/search, arrows, node detail, responsive layout, 2D fallback.
 5. Octane and client-panel hardening.
 6. Expanded Pest suite and PHPStan hardening.
 7. README with screenshot, flow diagram, and video tutorial.

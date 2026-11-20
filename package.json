@@ -1,0 +1,14 @@
+{
+    "name": "filament-network-explorer-assets",
+    "private": true,
+    "type": "module",
+    "description": "Build tooling for the framework-free three.js module shipped in resources/dist.",
+    "scripts": {
+        "build": "node build.mjs",
+        "test": "node --test \"tests/js/*.test.mjs\""
+    },
+    "devDependencies": {
+        "esbuild": "^0.25.0",
+        "three": "^0.160.0"
+    }
+}
