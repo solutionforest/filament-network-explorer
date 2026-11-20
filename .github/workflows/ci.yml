@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSION: '8.3'
+  NODE_VERSION: '22'
+
+jobs:
+  quality:
+    name: Quality
+    # ---------------------------------------------------------------------
+    # Runner reference (single place to swap).
+    #
+    # Default: the self-hosted ephemeral runner labels
+    # (solutionforest/ephemeral-action-runner). To change the labels without
+    # editing this file, set the repository variable CI_RUNNER_LABELS to a
+    # JSON array, e.g. ["self-hosted","Linux","ephemeral"].
+    #
+    # To delegate to the private reusable action instead, replace this whole
+    # job with:
+    #
+    #   quality:
+    #     uses: solutionforest/<repo>/.github/workflows/<workflow>.yml@<ref>
+    # ---------------------------------------------------------------------
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["self-hosted","Linux"]') }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Check code style
+        run: vendor/bin/pint --test
+
+      - name: Run static analysis
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+      - name: Run Pest
+        run: vendor/bin/pest
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run frontend unit tests
+        run: npm test
