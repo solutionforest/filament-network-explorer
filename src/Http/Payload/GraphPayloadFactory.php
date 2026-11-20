@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Http\Payload;
 
-use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceCluster;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceNode;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
@@ -28,7 +28,7 @@ use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 final class GraphPayloadFactory
 {
     public function __construct(
-        private readonly DeviceGraphSource $devices,
+        private readonly EntityGraphSource $entities,
         private readonly ReferralGraphSource $referrals,
         private readonly GraphSearch $search,
         private readonly NetworkExplorerConfig $config,
@@ -37,7 +37,7 @@ final class GraphPayloadFactory
     public function revision(): string
     {
         return md5(implode('|', [
-            $this->devices->revision(),
+            $this->entities->revision(),
             $this->referrals->revision(),
             $this->search->revision(),
         ]));
@@ -47,16 +47,16 @@ final class GraphPayloadFactory
     {
         $scope = $this->scope();
         $clusters = [];
-        $deviceTotal = 0;
-        $accountTotal = 0;
+        $entityTotal = 0;
+        $attributeTotal = 0;
 
-        foreach ($this->devices->clusters($scope) as $summary) {
-            $cluster = $this->devices->cluster($summary->id, $scope);
+        foreach ($this->entities->clusters($scope) as $summary) {
+            $cluster = $this->entities->cluster($summary->id, $scope);
 
-            if ($cluster instanceof DeviceCluster) {
-                $clusters[] = $this->deviceCluster($cluster, $redact);
-                $deviceTotal += $cluster->deviceCount;
-                $accountTotal += $cluster->accountCount;
+            if ($cluster instanceof EntityCluster) {
+                $clusters[] = $this->entityCluster($cluster, $redact);
+                $entityTotal += $cluster->entityCount;
+                $attributeTotal += $cluster->attributeCount;
             }
         }
 
@@ -71,12 +71,12 @@ final class GraphPayloadFactory
         $data = [
             'mode' => $redact ? 'client' : 'admin',
             'redact_identifiers' => $redact,
-            'device_map' => [
+            'entity_map' => [
                 'clusters' => $clusters,
                 'totals' => [
                     'clusters' => count($clusters),
-                    'devices' => $deviceTotal,
-                    'accounts' => $accountTotal,
+                    'entities' => $entityTotal,
+                    'attributes' => $attributeTotal,
                 ],
             ],
             'referral' => [
@@ -132,19 +132,19 @@ final class GraphPayloadFactory
         return $this->payload($data);
     }
 
-    public function deviceAccounts(string $deviceId, bool $redact): ?GraphPayload
+    public function entityAttributes(string $entityId, bool $redact): ?GraphPayload
     {
-        $device = $this->search->device($deviceId);
+        $entity = $this->search->entity($entityId);
 
-        if (! $device instanceof DeviceNode) {
+        if (! $entity instanceof EntityNode) {
             return null;
         }
 
         $data = [
             'mode' => $redact ? 'client' : 'admin',
             'redact_identifiers' => $redact,
-            'device' => $this->deviceNode($device, $redact),
-            'accounts' => $this->redactList($device->accounts, $redact),
+            'entity' => $this->entityNode($entity, $redact),
+            'attributes' => $this->redactList($entity->attributes, $redact),
         ];
 
         return $this->payload($data);
@@ -186,21 +186,21 @@ final class GraphPayloadFactory
     /**
      * @return array<string, mixed>
      */
-    private function deviceCluster(DeviceCluster $cluster, bool $redact): array
+    private function entityCluster(EntityCluster $cluster, bool $redact): array
     {
         $indexes = [];
-        $devices = [];
+        $entities = [];
 
-        foreach ($cluster->devices as $index => $device) {
-            $indexes[$device->id] = $index;
-            $devices[] = $this->deviceNode($device, $redact);
+        foreach ($cluster->entities as $index => $entity) {
+            $indexes[$entity->id] = $index;
+            $entities[] = $this->entityNode($entity, $redact);
         }
 
         $edges = [];
 
         foreach ($cluster->links as $link) {
-            $from = $indexes[$link->deviceA] ?? null;
-            $to = $indexes[$link->deviceB] ?? null;
+            $from = $indexes[$link->entityA] ?? null;
+            $to = $indexes[$link->entityB] ?? null;
 
             if ($from === null || $to === null) {
                 continue;
@@ -212,12 +212,12 @@ final class GraphPayloadFactory
         $data = [
             'id' => $this->redactId($cluster->id, $redact),
             'rank' => $cluster->rank,
-            'device_count' => $cluster->deviceCount,
-            'account_count' => $cluster->accountCount,
-            'shared_account_count' => $cluster->sharedAccountCount,
+            'entity_count' => $cluster->entityCount,
+            'attribute_count' => $cluster->attributeCount,
+            'shared_attribute_count' => $cluster->sharedAttributeCount,
             'duplicate_name_count' => $cluster->duplicateNameCount,
             'severity' => $cluster->severity,
-            'devices' => $devices,
+            'entities' => $entities,
             'edges' => $edges,
         ];
 
@@ -231,21 +231,21 @@ final class GraphPayloadFactory
     /**
      * @return array<string, mixed>
      */
-    private function deviceNode(DeviceNode $device, bool $redact): array
+    private function entityNode(EntityNode $entity, bool $redact): array
     {
         $data = [
-            'id' => $this->redactId($device->id, $redact),
-            'model' => $device->model,
-            'os' => $device->os,
-            'account_count' => $device->accountCount,
+            'id' => $this->redactId($entity->id, $redact),
+            'model' => $entity->model,
+            'os' => $entity->os,
+            'attribute_count' => $entity->attributeCount,
         ];
 
-        if (! $redact && $device->fingerprint !== '') {
-            $data['fingerprint'] = $device->fingerprint;
+        if (! $redact && $entity->fingerprint !== '') {
+            $data['fingerprint'] = $entity->fingerprint;
         }
 
-        if ($device->position instanceof Coordinates) {
-            $data['pos'] = [$device->position->x, $device->position->y, $device->position->z];
+        if ($entity->position instanceof Coordinates) {
+            $data['pos'] = [$entity->position->x, $entity->position->y, $entity->position->z];
         }
 
         return $data;
@@ -272,8 +272,8 @@ final class GraphPayloadFactory
             $data['tot'] = $node->downstreamReach;
         }
 
-        if ($node->onSharedDevice) {
-            $data['dev'] = true;
+        if ($node->onSharedEntity) {
+            $data['ent'] = true;
         }
 
         if ($node->selfReferral) {
@@ -317,8 +317,8 @@ final class GraphPayloadFactory
             $data['self_ref'] = $network->selfReferralCount;
         }
 
-        if ($network->onDeviceCount > 0) {
-            $data['on_device'] = $network->onDeviceCount;
+        if ($network->onEntityCount > 0) {
+            $data['on_entity'] = $network->onEntityCount;
         }
 
         return $data;

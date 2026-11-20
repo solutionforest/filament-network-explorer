@@ -13,7 +13,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 /**
  * Integration point for the referral network explorer.
  *
- * Referral graphs are usually deeper and larger than device clusters, so
+ * Referral graphs are usually deeper and larger than entity clusters, so
  * implementations are expected to persist depth / downstream reach in a
  * closure table or an equivalent read model rather than walking the graph per
  * request.

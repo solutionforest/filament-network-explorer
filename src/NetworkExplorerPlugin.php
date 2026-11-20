@@ -10,9 +10,9 @@ use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Route;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
-use SolutionForest\FilamentNetworkExplorer\Pages\Client\DeviceRelationshipMap as ClientDeviceRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
-use SolutionForest\FilamentNetworkExplorer\Pages\DeviceRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\EntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use UnitEnum;
@@ -30,7 +30,7 @@ final class NetworkExplorerPlugin implements Plugin
 
     private ?bool $clientView = null;
 
-    private ?bool $deviceMap = null;
+    private ?bool $entityMap = null;
 
     private ?bool $referralExplorer = null;
 
@@ -42,7 +42,7 @@ final class NetworkExplorerPlugin implements Plugin
 
     private ?int $cacheTtl = null;
 
-    private ?int $sharedAccountThreshold = null;
+    private ?int $sharedAttributeThreshold = null;
 
     private ?int $maxNodesPerView = null;
 
@@ -68,10 +68,10 @@ final class NetworkExplorerPlugin implements Plugin
     {
         $pages = [];
 
-        if ($this->hasDeviceMap()) {
+        if ($this->hasEntityMap()) {
             $pages[] = $this->isClientView()
-                ? ClientDeviceRelationshipMap::class
-                : DeviceRelationshipMap::class;
+                ? ClientEntityRelationshipMap::class
+                : EntityRelationshipMap::class;
         }
 
         if ($this->hasReferralExplorer()) {
@@ -91,7 +91,7 @@ final class NetworkExplorerPlugin implements Plugin
                 ->group(static function (): void {
                     Route::get('overview', [GraphController::class, 'overview'])->name('overview');
                     Route::get('networks/{network}', [GraphController::class, 'network'])->name('networks.show');
-                    Route::get('devices/{device}/accounts', [GraphController::class, 'deviceAccounts'])->name('devices.accounts');
+                    Route::get('entities/{entity}/attributes', [GraphController::class, 'entityAttributes'])->name('entities.attributes');
                     Route::get('search', [GraphController::class, 'search'])->name('search');
                 });
         });
@@ -109,9 +109,9 @@ final class NetworkExplorerPlugin implements Plugin
         return $this;
     }
 
-    public function deviceMap(bool $enabled = true): static
+    public function entityMap(bool $enabled = true): static
     {
-        $this->deviceMap = $enabled;
+        $this->entityMap = $enabled;
 
         return $this;
     }
@@ -151,9 +151,9 @@ final class NetworkExplorerPlugin implements Plugin
         return $this;
     }
 
-    public function sharedAccountThreshold(int $threshold): static
+    public function sharedAttributeThreshold(int $threshold): static
     {
-        $this->sharedAccountThreshold = $threshold;
+        $this->sharedAttributeThreshold = $threshold;
 
         return $this;
     }
@@ -170,9 +170,9 @@ final class NetworkExplorerPlugin implements Plugin
         return $this->clientView ?? $this->config->clientView();
     }
 
-    public function hasDeviceMap(): bool
+    public function hasEntityMap(): bool
     {
-        return $this->deviceMap ?? $this->config->deviceMapEnabled();
+        return $this->entityMap ?? $this->config->entityMapEnabled();
     }
 
     public function hasReferralExplorer(): bool
@@ -200,9 +200,9 @@ final class NetworkExplorerPlugin implements Plugin
         return $this->cacheTtl ?? $this->config->cacheTtl();
     }
 
-    public function getSharedAccountThreshold(): int
+    public function getSharedAttributeThreshold(): int
     {
-        return $this->sharedAccountThreshold ?? $this->config->sharedAccountThreshold();
+        return $this->sharedAttributeThreshold ?? $this->config->sharedAttributeThreshold();
     }
 
     public function getMaxNodesPerView(): int

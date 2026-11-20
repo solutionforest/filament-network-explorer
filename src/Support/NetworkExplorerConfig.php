@@ -15,9 +15,9 @@ final readonly class NetworkExplorerConfig
         return $this->toBool($this->value('client_view', false), false);
     }
 
-    public function deviceMapEnabled(): bool
+    public function entityMapEnabled(): bool
     {
-        return $this->viewEnabled('device_map');
+        return $this->viewEnabled('entity_map');
     }
 
     public function referralExplorerEnabled(): bool
@@ -25,9 +25,9 @@ final readonly class NetworkExplorerConfig
         return $this->viewEnabled('referral_explorer');
     }
 
-    public function sharedAccountThreshold(): int
+    public function sharedAttributeThreshold(): int
     {
-        return $this->toInt($this->value('shared_account_threshold', 2), 2);
+        return $this->toInt($this->value('shared_attribute_threshold', 2), 2);
     }
 
     public function criticalSeverityThreshold(): int
@@ -91,9 +91,9 @@ final readonly class NetworkExplorerConfig
         }
 
         return new ReadModelTables(
-            deviceClusters: $this->tableName($tables, 'device_clusters', $defaults->deviceClusters),
-            deviceClusterMembers: $this->tableName($tables, 'device_cluster_members', $defaults->deviceClusterMembers),
-            deviceLinks: $this->tableName($tables, 'device_links', $defaults->deviceLinks),
+            entityClusters: $this->tableName($tables, 'entity_clusters', $defaults->entityClusters),
+            entityClusterMembers: $this->tableName($tables, 'entity_cluster_members', $defaults->entityClusterMembers),
+            entityLinks: $this->tableName($tables, 'entity_links', $defaults->entityLinks),
             referralClosure: $this->tableName($tables, 'referral_closure', $defaults->referralClosure),
             referralStats: $this->tableName($tables, 'referral_stats', $defaults->referralStats),
         );

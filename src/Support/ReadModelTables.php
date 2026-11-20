@@ -7,9 +7,9 @@ namespace SolutionForest\FilamentNetworkExplorer\Support;
 final readonly class ReadModelTables
 {
     public function __construct(
-        public string $deviceClusters = 'device_clusters',
-        public string $deviceClusterMembers = 'device_cluster_members',
-        public string $deviceLinks = 'device_links',
+        public string $entityClusters = 'entity_clusters',
+        public string $entityClusterMembers = 'entity_cluster_members',
+        public string $entityLinks = 'entity_links',
         public string $referralClosure = 'referral_closure',
         public string $referralStats = 'referral_stats',
     ) {}

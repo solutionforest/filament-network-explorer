@@ -45,7 +45,7 @@ final class ReferralNetworkExplorerWidget extends Widget
             'mode' => $plugin->isClientView() ? 'client' : 'admin',
             'redact_identifiers' => $plugin->shouldRedactIdentifiers(),
             'thresholds' => [
-                'shared_accounts' => $plugin->getSharedAccountThreshold(),
+                'shared_attributes' => $plugin->getSharedAttributeThreshold(),
                 'critical' => $plugin->getCriticalSeverityThreshold(),
                 'warning' => $plugin->getWarningSeverityThreshold(),
             ],

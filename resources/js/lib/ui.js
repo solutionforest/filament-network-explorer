@@ -429,11 +429,11 @@ export function renderNetworkCards(container, networks, onSelect) {
             meta.append(badge)
         }
 
-        if (network.on_device) {
+        if (network.on_entity) {
             const badge = el('span', null)
             const swatch = el('span', 'network-explorer__swatch')
             swatch.style.background = '#3b82f6'
-            badge.append(swatch, document.createTextNode(`${network.on_device} on devices`))
+            badge.append(swatch, document.createTextNode(`${network.on_entity} on entities`))
             meta.append(badge)
         }
 

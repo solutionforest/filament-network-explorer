@@ -17,6 +17,6 @@ final readonly class ReferralNetworkSummary
         public int $maxDirectReferrals = 0,
         public int $maxDownstreamReach = 0,
         public int $selfReferralCount = 0,
-        public int $onDeviceCount = 0,
+        public int $onEntityCount = 0,
     ) {}
 }

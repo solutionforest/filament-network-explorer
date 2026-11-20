@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
@@ -18,30 +18,30 @@ beforeEach(function (): void {
     app(DemoGraphSeeder::class)->run();
 });
 
-it('serves the demo device graph through the generic source', function (): void {
-    $source = app(DeviceGraphSource::class);
+it('serves the demo entity graph through the generic source', function (): void {
+    $source = app(EntityGraphSource::class);
     $scope = new GraphScope;
 
     $clusters = $source->clusters($scope);
 
     expect($clusters)->toHaveCount(1)
         ->and($clusters[0]->id)->toBe('demo-cluster-1')
-        ->and($clusters[0]->deviceCount)->toBe(2)
-        ->and($clusters[0]->accountCount)->toBe(3)
+        ->and($clusters[0]->entityCount)->toBe(2)
+        ->and($clusters[0]->attributeCount)->toBe(3)
         ->and($clusters[0]->severity)->toBe('warning');
 
     $cluster = $source->cluster('demo-cluster-1', $scope);
 
     expect($cluster)->not->toBeNull()
-        ->and($cluster?->devices)->toHaveCount(2)
+        ->and($cluster?->entities)->toHaveCount(2)
         ->and($cluster?->links)->toHaveCount(1)
         ->and($cluster?->links[0]->weight)->toBe(1)
         ->and($cluster?->center)->toBeInstanceOf(Coordinates::class)
         ->and($cluster?->center?->x)->toBe(6.0)
         ->and($cluster?->center?->z)->toBe(2.0);
 
-    expect($source->accounts('demo-device-a', $scope))->toBe(['demo-user-1', 'demo-user-2'])
-        ->and($source->accounts('unknown-device', $scope))->toBe([])
+    expect($source->attributes('demo-entity-a', $scope))->toBe(['demo-user-1', 'demo-user-2'])
+        ->and($source->attributes('unknown-entity', $scope))->toBe([])
         ->and($source->revision())->toHaveLength(32);
 });
 
@@ -75,10 +75,10 @@ it('serves the demo referral graph through the generic source', function (): voi
         ->and($nodes->get('demo-user-2')?->downstreamReach)->toBe(1)
         ->and($nodes->get('demo-user-3')?->depth)->toBe(2)
         ->and($nodes->get('demo-user-4')?->depth)->toBe(1)
-        ->and($nodes->get('demo-user-1')?->onSharedDevice)->toBeTrue()
-        ->and($nodes->get('demo-user-2')?->onSharedDevice)->toBeTrue()
-        ->and($nodes->get('demo-user-3')?->onSharedDevice)->toBeTrue()
-        ->and($nodes->get('demo-user-4')?->onSharedDevice)->toBeFalse()
+        ->and($nodes->get('demo-user-1')?->onSharedEntity)->toBeTrue()
+        ->and($nodes->get('demo-user-2')?->onSharedEntity)->toBeTrue()
+        ->and($nodes->get('demo-user-3')?->onSharedEntity)->toBeTrue()
+        ->and($nodes->get('demo-user-4')?->onSharedEntity)->toBeFalse()
         ->and($nodes->get('demo-user-4')?->selfReferral)->toBeTrue()
         ->and($nodes->get('demo-user-1')?->selfReferral)->toBeFalse();
 
@@ -105,23 +105,23 @@ it('returns referral leaderboards from the closure table', function (): void {
 });
 
 it('honours scope limits and search through the generic sources', function (): void {
-    $devices = app(DeviceGraphSource::class);
+    $entities = app(EntityGraphSource::class);
     $referrals = app(ReferralGraphSource::class);
 
-    expect($devices->clusters(new GraphScope(limit: 1, offset: 1)))->toBe([])
+    expect($entities->clusters(new GraphScope(limit: 1, offset: 1)))->toBe([])
         ->and($referrals->networks(new GraphScope(search: 'no-such-network')))->toBe([])
         ->and($referrals->networks(new GraphScope(search: 'demo-network')))->toHaveCount(1);
 });
 
-it('only flags referral users whose device shares accounts with another device', function (): void {
+it('only flags referral users whose entity shares attributes with another entity', function (): void {
     $now = now();
 
-    DB::table('device_clusters')->insert([
+    DB::table('entity_clusters')->insert([
         'id' => 'demo-cluster-unlinked',
         'rank' => 2,
-        'device_count' => 1,
-        'account_count' => 1,
-        'shared_account_count' => 0,
+        'entity_count' => 1,
+        'attribute_count' => 1,
+        'shared_attribute_count' => 0,
         'duplicate_name_count' => 0,
         'severity' => 'low',
         'computed_at' => $now,
@@ -129,14 +129,14 @@ it('only flags referral users whose device shares accounts with another device',
         'updated_at' => $now,
     ]);
 
-    DB::table('device_cluster_members')->insert([
+    DB::table('entity_cluster_members')->insert([
         'cluster_id' => 'demo-cluster-unlinked',
-        'device_id' => 'demo-device-unlinked',
+        'entity_id' => 'demo-entity-unlinked',
         'fingerprint' => 'demo-fingerprint-unlinked',
         'model' => 'Nokia 3310',
         'os' => 'android',
-        'account_count' => 1,
-        'accounts' => json_encode(['demo-user-4'], JSON_THROW_ON_ERROR),
+        'attribute_count' => 1,
+        'attributes' => json_encode(['demo-user-4'], JSON_THROW_ON_ERROR),
         'created_at' => $now,
         'updated_at' => $now,
     ]);
@@ -144,6 +144,6 @@ it('only flags referral users whose device shares accounts with another device',
     $nodes = collect(app(ReferralGraphSource::class)->nodes('demo-network-1', new GraphScope))
         ->keyBy(fn (ReferralNode $node): string => $node->id);
 
-    expect($nodes->get('demo-user-4')?->onSharedDevice)->toBeFalse()
-        ->and($nodes->get('demo-user-3')?->onSharedDevice)->toBeTrue();
+    expect($nodes->get('demo-user-4')?->onSharedEntity)->toBeFalse()
+        ->and($nodes->get('demo-user-3')?->onSharedEntity)->toBeTrue();
 });

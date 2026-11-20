@@ -28,7 +28,7 @@ return new class extends Migration
             $blueprint->unsignedInteger('max_direct')->default(0);
             $blueprint->unsignedInteger('max_downstream')->default(0);
             $blueprint->unsignedInteger('self_referral_count')->default(0);
-            $blueprint->unsignedInteger('on_device_count')->default(0);
+            $blueprint->unsignedInteger('on_entity_count')->default(0);
             $blueprint->timestamp('computed_at')->nullable();
             $blueprint->timestamps();
         });

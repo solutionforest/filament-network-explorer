@@ -1,6 +1,6 @@
 {
     "name": "solutionforest/filament-network-explorer",
-    "description": "A reusable Filament v5 plugin that renders device relationship maps and referral network explorers backed by server-side SQL aggregation.",
+    "description": "A reusable Filament v5 plugin that renders entity relationship maps and referral network explorers backed by server-side SQL aggregation.",
     "keywords": [
         "solutionforest",
         "laravel",

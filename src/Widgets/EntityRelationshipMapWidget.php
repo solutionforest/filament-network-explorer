@@ -14,7 +14,7 @@ use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\InteractsWithNetworkExplorerPlugin;
 
-final class DeviceRelationshipMapWidget extends Widget
+final class EntityRelationshipMapWidget extends Widget
 {
     use HasJsRenderer;
     use InteractsWithNetworkExplorerPlugin;
@@ -41,11 +41,11 @@ final class DeviceRelationshipMapWidget extends Widget
         }
 
         return [
-            'kind' => 'device-map',
+            'kind' => 'entity-map',
             'mode' => $plugin->isClientView() ? 'client' : 'admin',
             'redact_identifiers' => $plugin->shouldRedactIdentifiers(),
             'thresholds' => [
-                'shared_accounts' => $plugin->getSharedAccountThreshold(),
+                'shared_attributes' => $plugin->getSharedAttributeThreshold(),
                 'critical' => $plugin->getCriticalSeverityThreshold(),
                 'warning' => $plugin->getWarningSeverityThreshold(),
             ],

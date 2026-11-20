@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceNode;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
@@ -35,7 +35,7 @@ final class ReadModelGraphSearch implements GraphSearch
         $results = [];
         $seen = [];
 
-        foreach ($this->deviceMatches($like, $limit) as $result) {
+        foreach ($this->entityMatches($like, $limit) as $result) {
             $key = $result->type.':'.$result->id;
 
             if (isset($seen[$key])) {
@@ -83,15 +83,15 @@ final class ReadModelGraphSearch implements GraphSearch
         return $results;
     }
 
-    public function device(string $deviceId): ?DeviceNode
+    public function entity(string $entityId): ?EntityNode
     {
-        $table = $this->config->tables()->deviceClusterMembers;
+        $table = $this->config->tables()->entityClusterMembers;
 
         if (! Schema::hasTable($table)) {
             return null;
         }
 
-        $row = DB::table($table)->where('device_id', $deviceId)->first();
+        $row = DB::table($table)->where('entity_id', $entityId)->first();
 
         if (! is_object($row)) {
             return null;
@@ -99,13 +99,13 @@ final class ReadModelGraphSearch implements GraphSearch
 
         $data = Row::toArray($row);
 
-        return new DeviceNode(
-            id: Row::string($data, 'device_id'),
+        return new EntityNode(
+            id: Row::string($data, 'entity_id'),
             fingerprint: Row::string($data, 'fingerprint'),
             model: Row::string($data, 'model'),
             os: Row::string($data, 'os'),
-            accountCount: Row::int($data, 'account_count'),
-            accounts: Row::stringList($data, 'accounts'),
+            attributeCount: Row::int($data, 'attribute_count'),
+            attributes: Row::stringList($data, 'attributes'),
             position: $this->coordinates($data),
         );
     }
@@ -115,7 +115,7 @@ final class ReadModelGraphSearch implements GraphSearch
         $tables = $this->config->tables();
 
         $parts = [
-            $this->tableRevision($tables->deviceClusterMembers),
+            $this->tableRevision($tables->entityClusterMembers),
             $this->tableRevision($tables->referralStats),
             $this->tableRevision($tables->referralClosure),
         ];
@@ -126,23 +126,23 @@ final class ReadModelGraphSearch implements GraphSearch
     /**
      * @return list<SearchResult>
      */
-    private function deviceMatches(string $like, int $limit): array
+    private function entityMatches(string $like, int $limit): array
     {
-        $table = $this->config->tables()->deviceClusterMembers;
+        $table = $this->config->tables()->entityClusterMembers;
 
         if (! Schema::hasTable($table)) {
             return [];
         }
 
         $rows = DB::table($table)
-            ->select('device_id', 'fingerprint', 'model')
+            ->select('entity_id', 'fingerprint', 'model')
             ->where(function (Builder $query) use ($like): void {
-                $query->where('device_id', 'like', $like)
+                $query->where('entity_id', 'like', $like)
                     ->orWhere('fingerprint', 'like', $like)
                     ->orWhere('model', 'like', $like)
-                    ->orWhere('accounts', 'like', $like);
+                    ->orWhere('attributes', 'like', $like);
             })
-            ->orderBy('device_id')
+            ->orderBy('entity_id')
             ->limit($limit)
             ->get();
 
@@ -150,7 +150,7 @@ final class ReadModelGraphSearch implements GraphSearch
 
         foreach ($rows as $row) {
             $data = Row::toArray($row);
-            $id = Row::string($data, 'device_id');
+            $id = Row::string($data, 'entity_id');
             $model = Row::string($data, 'model');
 
             if ($id === '') {
@@ -158,7 +158,7 @@ final class ReadModelGraphSearch implements GraphSearch
             }
 
             $results[] = new SearchResult(
-                type: 'device',
+                type: 'entity',
                 id: $id,
                 label: $model !== '' ? $model : $id,
             );

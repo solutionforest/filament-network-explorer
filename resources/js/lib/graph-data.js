@@ -3,8 +3,8 @@
 // so the layout maths here is covered by the Node unit tests.
 
 import {
-    deviceColor,
-    deviceRadius,
+    entityColor,
+    entityRadius,
     edgeColor,
     fibonacciSpherePoint,
     layerSpread,
@@ -51,14 +51,14 @@ function boundsOf(points) {
 }
 
 /**
- * Builds the device relationship map scene from the `device_map` block of the
+ * Builds the entity relationship map scene from the `entity_map` block of the
  * overview payload.
  */
-export function buildDeviceScene(deviceMap, thresholds = {}) {
-    const clusters = Array.isArray(deviceMap?.clusters) ? deviceMap.clusters : []
+export function buildEntityScene(entityMap, thresholds = {}) {
+    const clusters = Array.isArray(entityMap?.clusters) ? entityMap.clusters : []
 
     const ringRadii = clusters.map((cluster) =>
-        ringRadius(toNumber(cluster.device_count), toNumber(cluster.account_count)),
+        ringRadius(toNumber(cluster.entity_count), toNumber(cluster.attribute_count)),
     )
     const meanRadius = ringRadii.length === 0
         ? 45
@@ -73,7 +73,7 @@ export function buildDeviceScene(deviceMap, thresholds = {}) {
     clusters.forEach((cluster, clusterIndex) => {
         const centre = phyllotaxisPoint(clusterIndex, spacing)
         const radius = ringRadii[clusterIndex]
-        const devices = Array.isArray(cluster.devices) ? cluster.devices : []
+        const entities = Array.isArray(cluster.entities) ? cluster.entities : []
         const localIndex = new Map()
 
         rings.push({
@@ -84,36 +84,36 @@ export function buildDeviceScene(deviceMap, thresholds = {}) {
             y: 0,
             z: centre.z,
             radius,
-            deviceCount: toNumber(cluster.device_count),
-            accountCount: toNumber(cluster.account_count),
-            sharedAccountCount: toNumber(cluster.shared_account_count),
+            entityCount: toNumber(cluster.entity_count),
+            attributeCount: toNumber(cluster.attribute_count),
+            sharedAttributeCount: toNumber(cluster.shared_attribute_count),
             duplicateNameCount: toNumber(cluster.duplicate_name_count),
             severity: String(cluster.severity ?? 'normal'),
         })
 
-        devices.forEach((device, deviceIndex) => {
-            const point = fibonacciSpherePoint(deviceIndex, devices.length, radius * 0.62)
+        entities.forEach((entity, entityIndex) => {
+            const point = fibonacciSpherePoint(entityIndex, entities.length, radius * 0.62)
             const nodeIndex = nodes.length
-            const accountCount = toNumber(device.account_count)
+            const attributeCount = toNumber(entity.attribute_count)
 
-            localIndex.set(deviceIndex, nodeIndex)
+            localIndex.set(entityIndex, nodeIndex)
 
             nodes.push({
-                id: String(device.id ?? ''),
+                id: String(entity.id ?? ''),
                 x: centre.x + point.x,
                 y: centre.y + point.y,
                 z: centre.z + point.z,
-                radius: deviceRadius(accountCount),
-                color: deviceColor(accountCount, thresholds),
+                radius: entityRadius(attributeCount),
+                color: entityColor(attributeCount, thresholds),
                 ringIndex: clusterIndex,
-                halo: accountCount >= toNumber(thresholds.critical, 100),
-                label: String(device.model || device.id || 'Device'),
+                halo: attributeCount >= toNumber(thresholds.critical, 100),
+                label: String(entity.model || entity.id || 'Entity'),
                 meta: {
-                    id: String(device.id ?? ''),
-                    model: String(device.model ?? ''),
-                    os: String(device.os ?? ''),
-                    accountCount,
-                    fingerprint: String(device.fingerprint ?? ''),
+                    id: String(entity.id ?? ''),
+                    model: String(entity.model ?? ''),
+                    os: String(entity.os ?? ''),
+                    attributeCount,
+                    fingerprint: String(entity.fingerprint ?? ''),
                     ringRank: toNumber(cluster.rank),
                 },
             })
@@ -150,7 +150,7 @@ export function buildDeviceScene(deviceMap, thresholds = {}) {
     const points = nodes.map((node) => [node.x, node.y, node.z])
 
     return {
-        kind: 'device-map',
+        kind: 'entity-map',
         nodes,
         segments,
         arrows: [],
@@ -204,7 +204,7 @@ export function buildReferralScene(payload, thresholds = {}) {
         const downstream = toNumber(node?.tot)
         const direct = toNumber(node?.dir)
         const selfReferral = node?.self === true
-        const onSharedDevice = node?.dev === true
+        const onSharedEntity = node?.ent === true
 
         nodes.push({
             id,
@@ -212,7 +212,7 @@ export function buildReferralScene(payload, thresholds = {}) {
             y: layerY(layerKey, maxDepth, spacing),
             z: spread.z,
             radius: referralRadius(downstream, direct, isRoot),
-            color: referralColor({ isRoot, selfReferral, onSharedDevice }),
+            color: referralColor({ isRoot, selfReferral, onSharedEntity }),
             depth,
             isRoot,
             label: id,
@@ -222,7 +222,7 @@ export function buildReferralScene(payload, thresholds = {}) {
                 direct,
                 downstream,
                 selfReferral,
-                onSharedDevice,
+                onSharedEntity,
             },
         })
     })

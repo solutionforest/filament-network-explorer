@@ -3,8 +3,8 @@ import { test } from 'node:test'
 
 import {
     clamp,
-    deviceColor,
-    deviceRadius,
+    entityColor,
+    entityRadius,
     edgeColor,
     fibonacciSpherePoint,
     GOLDEN_ANGLE,
@@ -60,9 +60,9 @@ test('fibonacci sphere points sit on the requested sphere', () => {
     closeTo(last.y, -2)
 })
 
-test('device and ring radii grow with their inputs', () => {
-    assert.ok(deviceRadius(100) > deviceRadius(4))
-    closeTo(deviceRadius(0), 2.4)
+test('entity and ring radii grow with their inputs', () => {
+    assert.ok(entityRadius(100) > entityRadius(4))
+    closeTo(entityRadius(0), 2.4)
     assert.ok(ringRadius(10, 100) >= ringRadius(2, 10))
     assert.ok(ringRadius(0, 0) >= 34)
 })
@@ -92,15 +92,15 @@ test('severity bands and colours follow the configured thresholds', () => {
     assert.equal(severityFor(50, thresholds), 'warning')
     assert.equal(severityFor(10, thresholds), 'normal')
 
-    assert.equal(deviceColor(150, thresholds), '#ef4444')
-    assert.equal(deviceColor(50, thresholds), '#f59e0b')
-    assert.equal(deviceColor(10, thresholds), '#3b82f6')
+    assert.equal(entityColor(150, thresholds), '#ef4444')
+    assert.equal(entityColor(50, thresholds), '#f59e0b')
+    assert.equal(entityColor(10, thresholds), '#3b82f6')
 })
 
-test('referral colours prefer root, then self-referral, then shared device', () => {
-    assert.equal(referralColor({ isRoot: true, selfReferral: true, onSharedDevice: true }), '#a855f7')
-    assert.equal(referralColor({ selfReferral: true, onSharedDevice: true }), '#ef4444')
-    assert.equal(referralColor({ onSharedDevice: true }), '#3b82f6')
+test('referral colours prefer root, then self-referral, then shared entity', () => {
+    assert.equal(referralColor({ isRoot: true, selfReferral: true, onSharedEntity: true }), '#a855f7')
+    assert.equal(referralColor({ selfReferral: true, onSharedEntity: true }), '#ef4444')
+    assert.equal(referralColor({ onSharedEntity: true }), '#3b82f6')
     assert.equal(referralColor({}), '#94a3b8')
 })
 

@@ -53,13 +53,13 @@ final class GraphController
         return $this->respond($request, $payload);
     }
 
-    public function deviceAccounts(Request $request, string $device): Response
+    public function entityAttributes(Request $request, string $entity): Response
     {
         $this->authorizeRequest();
 
         $payload = $this->resolve(
-            'device-accounts:'.$device,
-            fn (): ?GraphPayload => $this->payloads->deviceAccounts($device, $this->redact()),
+            'entity-attributes:'.$entity,
+            fn (): ?GraphPayload => $this->payloads->entityAttributes($entity, $this->redact()),
         );
 
         if (! $payload instanceof GraphPayload) {

@@ -24,12 +24,12 @@ final class DemoGraphSeeder
         $tables = $this->config->tables();
 
         DB::transaction(function () use ($tables): void {
-            $this->seedDeviceCluster($tables->deviceClusters, $tables->deviceClusterMembers, $tables->deviceLinks);
+            $this->seedEntityCluster($tables->entityClusters, $tables->entityClusterMembers, $tables->entityLinks);
             $this->seedReferralNetwork($tables->referralStats, $tables->referralClosure);
         });
     }
 
-    private function seedDeviceCluster(string $clusters, string $members, string $links): void
+    private function seedEntityCluster(string $clusters, string $members, string $links): void
     {
         $now = now();
 
@@ -39,9 +39,9 @@ final class DemoGraphSeeder
         DB::table($clusters)->updateOrInsert(['id' => 'demo-cluster-1'], [
             'id' => 'demo-cluster-1',
             'rank' => 1,
-            'device_count' => 2,
-            'account_count' => 3,
-            'shared_account_count' => 1,
+            'entity_count' => 2,
+            'attribute_count' => 3,
+            'shared_attribute_count' => 1,
             'duplicate_name_count' => 0,
             'severity' => 'warning',
             'computed_at' => $now,
@@ -52,12 +52,12 @@ final class DemoGraphSeeder
         DB::table($members)->insert([
             [
                 'cluster_id' => 'demo-cluster-1',
-                'device_id' => 'demo-device-a',
+                'entity_id' => 'demo-entity-a',
                 'fingerprint' => 'demo-fingerprint-a',
                 'model' => 'Pixel 8',
                 'os' => 'android',
-                'account_count' => 2,
-                'accounts' => json_encode(['demo-user-1', 'demo-user-2'], JSON_THROW_ON_ERROR),
+                'attribute_count' => 2,
+                'attributes' => json_encode(['demo-user-1', 'demo-user-2'], JSON_THROW_ON_ERROR),
                 'x' => 0.0,
                 'y' => 0.0,
                 'z' => 0.0,
@@ -66,12 +66,12 @@ final class DemoGraphSeeder
             ],
             [
                 'cluster_id' => 'demo-cluster-1',
-                'device_id' => 'demo-device-b',
+                'entity_id' => 'demo-entity-b',
                 'fingerprint' => 'demo-fingerprint-b',
                 'model' => 'iPhone 15',
                 'os' => 'ios',
-                'account_count' => 2,
-                'accounts' => json_encode(['demo-user-2', 'demo-user-3'], JSON_THROW_ON_ERROR),
+                'attribute_count' => 2,
+                'attributes' => json_encode(['demo-user-2', 'demo-user-3'], JSON_THROW_ON_ERROR),
                 'x' => 12.0,
                 'y' => 0.0,
                 'z' => 4.0,
@@ -82,8 +82,8 @@ final class DemoGraphSeeder
 
         DB::table($links)->insert([
             'cluster_id' => 'demo-cluster-1',
-            'device_a' => 'demo-device-a',
-            'device_b' => 'demo-device-b',
+            'entity_a' => 'demo-entity-a',
+            'entity_b' => 'demo-entity-b',
             'weight' => 1,
             'created_at' => $now,
             'updated_at' => $now,
@@ -108,7 +108,7 @@ final class DemoGraphSeeder
             'max_direct' => 2,
             'max_downstream' => 3,
             'self_referral_count' => 1,
-            'on_device_count' => 3,
+            'on_entity_count' => 3,
             'computed_at' => $now,
             'created_at' => $now,
             'updated_at' => $now,

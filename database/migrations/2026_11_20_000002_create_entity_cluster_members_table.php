@@ -15,28 +15,28 @@ return new class extends Migration
         $config = app(NetworkExplorerConfig::class);
         $tables = $config->tables();
 
-        if (Schema::hasTable($tables->deviceClusterMembers)) {
+        if (Schema::hasTable($tables->entityClusterMembers)) {
             return;
         }
 
-        Schema::create($tables->deviceClusterMembers, function (Blueprint $blueprint) use ($tables): void {
+        Schema::create($tables->entityClusterMembers, function (Blueprint $blueprint) use ($tables): void {
             $blueprint->id();
             $blueprint->string('cluster_id', 64)->index();
-            $blueprint->string('device_id', 64);
+            $blueprint->string('entity_id', 64);
             $blueprint->string('fingerprint', 128)->nullable()->index();
             $blueprint->string('model', 191)->nullable();
             $blueprint->string('os', 16)->nullable();
-            $blueprint->unsignedInteger('account_count')->default(0);
-            $blueprint->json('accounts')->nullable();
+            $blueprint->unsignedInteger('attribute_count')->default(0);
+            $blueprint->json('attributes')->nullable();
             $blueprint->float('x')->nullable();
             $blueprint->float('y')->nullable();
             $blueprint->float('z')->nullable();
             $blueprint->timestamps();
 
-            $blueprint->unique(['cluster_id', 'device_id']);
+            $blueprint->unique(['cluster_id', 'entity_id']);
             $blueprint->foreign('cluster_id')
                 ->references('id')
-                ->on($tables->deviceClusters)
+                ->on($tables->entityClusters)
                 ->cascadeOnDelete();
         });
     }
@@ -46,6 +46,6 @@ return new class extends Migration
         /** @var NetworkExplorerConfig $config */
         $config = app(NetworkExplorerConfig::class);
 
-        Schema::dropIfExists($config->tables()->deviceClusterMembers);
+        Schema::dropIfExists($config->tables()->entityClusterMembers);
     }
 };

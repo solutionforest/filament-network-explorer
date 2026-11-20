@@ -4,32 +4,32 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Support;
 
-use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
-use SolutionForest\FilamentNetworkExplorer\Data\DeviceCluster;
+use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 
 /**
  * Safe default binding so the plugin boots before an application supplies its
  * own source implementation.
  */
-final class NullDeviceGraphSource implements DeviceGraphSource
+final class NullEntityGraphSource implements EntityGraphSource
 {
     public function clusters(GraphScope $scope): array
     {
         return [];
     }
 
-    public function cluster(string $clusterId, GraphScope $scope): ?DeviceCluster
+    public function cluster(string $clusterId, GraphScope $scope): ?EntityCluster
     {
         return null;
     }
 
-    public function devices(string $clusterId, GraphScope $scope): array
+    public function entities(string $clusterId, GraphScope $scope): array
     {
         return [];
     }
 
-    public function accounts(string $deviceId, GraphScope $scope): array
+    public function attributes(string $entityId, GraphScope $scope): array
     {
         return [];
     }

@@ -15,22 +15,22 @@ return new class extends Migration
         $config = app(NetworkExplorerConfig::class);
         $tables = $config->tables();
 
-        if (Schema::hasTable($tables->deviceLinks)) {
+        if (Schema::hasTable($tables->entityLinks)) {
             return;
         }
 
-        Schema::create($tables->deviceLinks, function (Blueprint $blueprint) use ($tables): void {
+        Schema::create($tables->entityLinks, function (Blueprint $blueprint) use ($tables): void {
             $blueprint->id();
             $blueprint->string('cluster_id', 64)->index();
-            $blueprint->string('device_a', 64)->index();
-            $blueprint->string('device_b', 64)->index();
+            $blueprint->string('entity_a', 64)->index();
+            $blueprint->string('entity_b', 64)->index();
             $blueprint->unsignedInteger('weight')->default(0);
             $blueprint->timestamps();
 
-            $blueprint->unique(['cluster_id', 'device_a', 'device_b']);
+            $blueprint->unique(['cluster_id', 'entity_a', 'entity_b']);
             $blueprint->foreign('cluster_id')
                 ->references('id')
-                ->on($tables->deviceClusters)
+                ->on($tables->entityClusters)
                 ->cascadeOnDelete();
         });
     }
@@ -40,6 +40,6 @@ return new class extends Migration
         /** @var NetworkExplorerConfig $config */
         $config = app(NetworkExplorerConfig::class);
 
-        Schema::dropIfExists($config->tables()->deviceLinks);
+        Schema::dropIfExists($config->tables()->entityLinks);
     }
 };

@@ -1,5 +1,5 @@
 // Canvas 2D fallback used when WebGL is unavailable. It projects the same pure
-// scene data to the plane (top-down for the device map, side-on for the
+// scene data to the plane (top-down for the entity map, side-on for the
 // referral layers) and supports hover, click, pan and zoom.
 
 const DARK_BACKGROUND = '#0b1220'
@@ -11,7 +11,7 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
     container.append(canvas)
 
     const context = canvas.getContext('2d')
-    let sceneData = scene ?? { kind: 'device-map', nodes: [], segments: [], arrows: [], rings: [], bounds: { radius: 1 } }
+    let sceneData = scene ?? { kind: 'entity-map', nodes: [], segments: [], arrows: [], rings: [], bounds: { radius: 1 } }
     let view = { scale: 1, offsetX: 0, offsetY: 0, fitted: false }
     let hovered = null
     let disposed = false

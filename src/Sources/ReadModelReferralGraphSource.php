@@ -24,13 +24,13 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
 final class ReadModelReferralGraphSource implements ReferralGraphSource
 {
     /**
-     * Request-scoped memoisation for the shared-device account index.
+     * Request-scoped memoisation for the shared-entity attribute index.
      *
      * This is instance state, not static state, so it stays safe under Octane.
      *
      * @var array<string, true>|null
      */
-    private ?array $sharedDeviceAccounts = null;
+    private ?array $sharedEntityAttributes = null;
 
     public function __construct(private readonly NetworkExplorerConfig $config) {}
 
@@ -151,7 +151,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         }
 
         $search = $scope->search;
-        $sharedDeviceAccounts = $this->sharedDeviceAccounts();
+        $sharedEntityAttributes = $this->sharedEntityAttributes();
 
         $nodes = [];
 
@@ -165,7 +165,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
                 depth: $id === $rootId ? null : ($depths[$id] ?? null),
                 directReferrals: $direct[$id] ?? 0,
                 downstreamReach: $downstream[$id] ?? 0,
-                onSharedDevice: isset($sharedDeviceAccounts[$id]),
+                onSharedEntity: isset($sharedEntityAttributes[$id]),
                 selfReferral: isset($selfReferral[$id]),
             );
         }
@@ -246,7 +246,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             maxDirectReferrals: Row::int($data, 'max_direct'),
             maxDownstreamReach: Row::int($data, 'max_downstream'),
             selfReferralCount: Row::int($data, 'self_referral_count'),
-            onDeviceCount: Row::int($data, 'on_device_count'),
+            onEntityCount: Row::int($data, 'on_entity_count'),
         );
     }
 
@@ -299,58 +299,58 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     }
 
     /**
-     * Referral user ids that appear on a device which shares accounts with
-     * another device. Referral users and device accounts share the same id
+     * Referral user ids that appear on an entity which shares attributes with
+     * another entity. Referral users and entity attributes share the same id
      * space in the read model.
      *
      * @return array<string, true>
      */
-    private function sharedDeviceAccounts(): array
+    private function sharedEntityAttributes(): array
     {
-        if ($this->sharedDeviceAccounts !== null) {
-            return $this->sharedDeviceAccounts;
+        if ($this->sharedEntityAttributes !== null) {
+            return $this->sharedEntityAttributes;
         }
 
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->deviceLinks) || ! Schema::hasTable($tables->deviceClusterMembers)) {
-            return $this->sharedDeviceAccounts = [];
+        if (! Schema::hasTable($tables->entityLinks) || ! Schema::hasTable($tables->entityClusterMembers)) {
+            return $this->sharedEntityAttributes = [];
         }
 
-        $deviceIds = [];
+        $entityIds = [];
 
-        foreach (DB::table($tables->deviceLinks)->select('device_a', 'device_b')->get() as $row) {
+        foreach (DB::table($tables->entityLinks)->select('entity_a', 'entity_b')->get() as $row) {
             $data = Row::toArray($row);
-            $deviceA = Row::string($data, 'device_a');
-            $deviceB = Row::string($data, 'device_b');
+            $entityA = Row::string($data, 'entity_a');
+            $entityB = Row::string($data, 'entity_b');
 
-            if ($deviceA !== '') {
-                $deviceIds[$deviceA] = true;
+            if ($entityA !== '') {
+                $entityIds[$entityA] = true;
             }
 
-            if ($deviceB !== '') {
-                $deviceIds[$deviceB] = true;
+            if ($entityB !== '') {
+                $entityIds[$entityB] = true;
             }
         }
 
-        if ($deviceIds === []) {
-            return $this->sharedDeviceAccounts = [];
+        if ($entityIds === []) {
+            return $this->sharedEntityAttributes = [];
         }
 
-        $accounts = [];
+        $attributes = [];
 
-        $rows = DB::table($tables->deviceClusterMembers)
-            ->select('accounts')
-            ->whereIn('device_id', array_keys($deviceIds))
+        $rows = DB::table($tables->entityClusterMembers)
+            ->select('attributes')
+            ->whereIn('entity_id', array_keys($entityIds))
             ->get();
 
         foreach ($rows as $row) {
-            foreach (Row::stringList(Row::toArray($row), 'accounts') as $account) {
-                $accounts[$account] = true;
+            foreach (Row::stringList(Row::toArray($row), 'attributes') as $attribute) {
+                $attributes[$attribute] = true;
             }
         }
 
-        return $this->sharedDeviceAccounts = $accounts;
+        return $this->sharedEntityAttributes = $attributes;
     }
 
     private function rootIdFor(string $networkId): string

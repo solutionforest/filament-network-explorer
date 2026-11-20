@@ -2,6 +2,22 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.4.0 - 2026-11-21
+
+### Changed (breaking)
+
+- Renamed the device/account vocabulary to entity/attribute throughout the
+  package, since the map is not device-specific:
+  - `DeviceGraphSource` → `EntityGraphSource`, `DeviceCluster`/`DeviceNode`/`DeviceLink` → `Entity*`.
+  - Read-model tables `device_clusters`/`device_cluster_members`/`device_links` → `entity_*`.
+  - Config keys `views.device_map`, `tables.device_*`, `shared_account_threshold` → entity/attribute equivalents.
+  - Pages and widgets `DeviceRelationshipMap*` → `EntityRelationshipMap*`.
+  - Endpoint `entities/{entity}/attributes`; payload `entity_map`, `entities`, `attributes`, `attribute_count`, `shared_attribute_count`.
+  - Referral payload `on_entity` / `ent` and `on_entity_count`.
+  - Frontend kind `entity-map`; rebuilt `resources/dist/network-explorer.js`.
+- Updated tests, demo app, README, and regenerated the screenshots/walkthrough.
+- No backward-compatibility shims (unreleased).
+
 ## 0.3.0 - 2026-11-21
 
 ### Added

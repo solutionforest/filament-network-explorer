@@ -51,17 +51,17 @@ export function fibonacciSpherePoint(index, total, radius = 1) {
 }
 
 /**
- * Radius of a ring, growing with the number of devices and accounts it holds.
+ * Radius of a ring, growing with the number of entities and attributes it holds.
  */
-export function ringRadius(deviceCount, accountCount) {
-    const devices = Math.max(0, Number(deviceCount) || 0)
-    const accounts = Math.max(0, Number(accountCount) || 0)
+export function ringRadius(entityCount, attributeCount) {
+    const entities = Math.max(0, Number(entityCount) || 0)
+    const attributes = Math.max(0, Number(attributeCount) || 0)
 
-    return Math.max(34, 14 + devices * 7 + Math.sqrt(accounts) * 3.2)
+    return Math.max(34, 14 + entities * 7 + Math.sqrt(attributes) * 3.2)
 }
 
-export function deviceRadius(accountCount) {
-    return 2.4 + Math.sqrt(Math.max(0, Number(accountCount) || 0)) * 1.15
+export function entityRadius(attributeCount) {
+    return 2.4 + Math.sqrt(Math.max(0, Number(attributeCount) || 0)) * 1.15
 }
 
 export function referralRadius(downstreamReach, directReferrals, isRoot = false) {
@@ -98,16 +98,16 @@ export function layerSpread(index, count, radius = 40) {
     }
 }
 
-export function severityFor(accountCount, thresholds = {}) {
-    const accounts = Math.max(0, Number(accountCount) || 0)
+export function severityFor(attributeCount, thresholds = {}) {
+    const attributes = Math.max(0, Number(attributeCount) || 0)
     const critical = Number(thresholds.critical ?? 100)
     const warning = Number(thresholds.warning ?? 40)
 
-    if (accounts >= critical) {
+    if (attributes >= critical) {
         return 'critical'
     }
 
-    if (accounts >= warning) {
+    if (attributes >= warning) {
         return 'warning'
     }
 
@@ -120,13 +120,13 @@ const SEVERITY_COLOURS = {
     normal: '#3b82f6',
 }
 
-export function deviceColor(accountCount, thresholds = {}) {
-    return SEVERITY_COLOURS[severityFor(accountCount, thresholds)] ?? SEVERITY_COLOURS.normal
+export function entityColor(attributeCount, thresholds = {}) {
+    return SEVERITY_COLOURS[severityFor(attributeCount, thresholds)] ?? SEVERITY_COLOURS.normal
 }
 
 /**
  * Referral node colour: purple roots, red self-referrals, blue nodes flagged as
- * on a shared device, grey otherwise.
+ * on a shared entity, grey otherwise.
  */
 export function referralColor(node = {}) {
     if (node.isRoot) {
@@ -137,7 +137,7 @@ export function referralColor(node = {}) {
         return '#ef4444'
     }
 
-    if (node.onSharedDevice) {
+    if (node.onSharedEntity) {
         return '#3b82f6'
     }
 
