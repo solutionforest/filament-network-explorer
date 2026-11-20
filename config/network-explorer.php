@@ -91,6 +91,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Authorization
+    |--------------------------------------------------------------------------
+    |
+    | Optional Gate ability checked by the HTTP data endpoints in addition to
+    | panel authentication. Set to null to rely on panel authentication only.
+    |
+    */
+    'authorization' => [
+        'ability' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Client privacy
     |--------------------------------------------------------------------------
     |

@@ -2,6 +2,25 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.2.0 - 2026-11-21
+
+### Added
+
+- Panel-scoped HTTP data endpoints: overview, network by id, device ring
+  accounts, and server-side search.
+- ETag / `304 Not Modified` handling, revision-keyed caching, and an optional
+  Gate ability for endpoint authorization.
+- `/overview` payload with device clusters (indices for shared-account edges)
+  and referral summaries/leaderboards; network payloads with integer edge
+  indexes and omitted zero fields.
+- `GraphSearch` contract and `ReadModelGraphSearch` generic implementation.
+- `HasJsRenderer` widgets for both explorers with `getRendererConfiguration()`
+  passing endpoint URLs, thresholds, mode, and the redaction flag.
+- Placeholder JS renderer registered through `FilamentAsset` (three.js lands in
+  milestone 4).
+- HTTP feature tests covering auth, optional Gate access, client redaction,
+  404s, ETag/304, renderer configuration, and page rendering.
+
 ## 0.1.0 - 2026-11-20
 
 ### Added
