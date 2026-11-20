@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer;
+
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Foundation\Application;
+use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
+use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
+use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\NullDeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Support\NullReferralGraphSource;
+use Spatie\LaravelPackageTools\Package;
+use Spatie\LaravelPackageTools\PackageServiceProvider;
+
+final class NetworkExplorerServiceProvider extends PackageServiceProvider
+{
+    public const PACKAGE_NAME = 'filament-network-explorer';
+
+    public function configurePackage(Package $package): void
+    {
+        $package
+            ->name(self::PACKAGE_NAME)
+            ->hasConfigFile()
+            ->hasViews('network-explorer')
+            ->hasMigrations([
+                '2026_11_20_000001_create_device_clusters_table',
+                '2026_11_20_000002_create_device_cluster_members_table',
+                '2026_11_20_000003_create_device_links_table',
+                '2026_11_20_000004_create_referral_closure_table',
+                '2026_11_20_000005_create_referral_stats_table',
+            ])
+            ->runsMigrations()
+            ->hasCommands([
+                ImportDemoGraphCommand::class,
+            ]);
+    }
+
+    public function packageRegistered(): void
+    {
+        $this->app->singleton(NetworkExplorerConfig::class, function (Application $app): NetworkExplorerConfig {
+            /** @var ConfigRepository $config */
+            $config = $app->make('config');
+
+            return new NetworkExplorerConfig($config);
+        });
+
+        $this->app->bind(DeviceGraphSource::class, NullDeviceGraphSource::class);
+        $this->app->bind(ReferralGraphSource::class, NullReferralGraphSource::class);
+        $this->app->bind(GraphCache::class, CacheGraphCache::class);
+    }
+}
