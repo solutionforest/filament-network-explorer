@@ -3,6 +3,9 @@
 /.idea/
 /.vscode/
 /.phpunit.cache/
+/workbench/storage
+/docs/.video
+*.sqlite
 /build/
 composer.lock
 .DS_Store

@@ -2,6 +2,23 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.3.0 - 2026-11-21
+
+### Added
+
+- Orchestra Workbench demo app (`testbench.yaml`, `workbench/`) with an admin
+  panel, a client panel, a seeded demo analyst, and demo graph data.
+- Playwright capture script (`docs/capture.mjs`) producing README screenshots
+  for both explorers in admin and client modes plus a walkthrough video.
+- README screenshots, demo instructions, and walkthrough link.
+
+### Changed
+
+- Demo seeder is idempotent (upserts clusters/stats and replaces members,
+  links, and closure rows) so the workbench build can be re-run safely.
+- Client-mode referral summaries keep the network id so the client explorer can
+  fetch a network by id; user roots and node ids stay redacted.
+
 ## 0.2.2 - 2026-11-21
 
 ### Added

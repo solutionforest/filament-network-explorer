@@ -5,10 +5,12 @@
     "description": "Build tooling for the framework-free three.js module shipped in resources/dist.",
     "scripts": {
         "build": "node build.mjs",
-        "test": "node --test \"tests/js/*.test.mjs\""
+        "test": "node --test \"tests/js/*.test.mjs\"",
+        "docs:capture": "node docs/capture.mjs"
     },
     "devDependencies": {
         "esbuild": "^0.25.0",
+        "playwright": "^1.65.1",
         "three": "^0.160.0"
     }
 }
