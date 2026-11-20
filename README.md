@@ -467,6 +467,24 @@ npm run build       # rebuild resources/dist/network-explorer.js after JS change
 (only Pest 5 ships `pest-plugin-phpstan`), so tests are exercised by Pest rather
 than static analysis.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on the workspace's self-hosted runners:
+
+```yaml
+runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["self-hosted","Linux"]') }}
+```
+
+That expression is the single runner reference. Set the repository variable
+`CI_RUNNER_LABELS` to a JSON array to change labels without editing the file.
+To delegate to the private reusable action once its repo/ref is supplied,
+replace the `quality` job with a `uses:` job — the workflow comments show the
+shape.
+
+The job installs PHP 8.3 and Node 22, then runs `composer install`,
+`pint --test`, `phpstan`, `pest`, `npm ci`, and `npm test`. `package-lock.json`
+is committed so `npm ci` is reproducible.
+
 ## Roadmap
 
 1. **Scaffold** — plugin, panels, contracts, config, read-model migrations, generic sources, demo seeder, Pest + PHPStan level 10.

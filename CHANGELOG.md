@@ -2,6 +2,17 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.2.2 - 2026-11-21
+
+### Added
+
+- `.github/workflows/ci.yml` for the self-hosted runner: PHP 8.3 + Node 22,
+  Composer install, Pint, PHPStan, Pest, `npm ci`, and frontend unit tests.
+- The runner labels come from the `CI_RUNNER_LABELS` repository variable (JSON),
+  defaulting to `["self-hosted","Linux"]`, so the private action/reusable
+  workflow can be swapped in one place.
+- Committed `package-lock.json` for reproducible `npm ci`.
+
 ## 0.2.1 - 2026-11-21
 
 ### Fixed
