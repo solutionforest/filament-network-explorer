@@ -98,10 +98,10 @@ final class DemoGraphSeeder
         DB::table($stats)->insert([
             'network_id' => 'demo-network-1',
             'root_id' => 'demo-user-1',
-            'size' => 3,
+            'size' => 4,
             'max_depth' => 2,
             'max_direct' => 2,
-            'max_downstream' => 2,
+            'max_downstream' => 3,
             'self_referral_count' => 0,
             'on_device_count' => 2,
             'computed_at' => $now,
@@ -112,9 +112,11 @@ final class DemoGraphSeeder
         DB::table($closure)->insert([
             $this->closureRow('demo-network-1', 'demo-user-1', 'demo-user-1', 0, $now),
             $this->closureRow('demo-network-1', 'demo-user-1', 'demo-user-2', 1, $now),
+            $this->closureRow('demo-network-1', 'demo-user-1', 'demo-user-4', 1, $now),
             $this->closureRow('demo-network-1', 'demo-user-1', 'demo-user-3', 2, $now),
             $this->closureRow('demo-network-1', 'demo-user-2', 'demo-user-2', 0, $now),
             $this->closureRow('demo-network-1', 'demo-user-2', 'demo-user-3', 1, $now),
+            $this->closureRow('demo-network-1', 'demo-user-4', 'demo-user-4', 0, $now),
             $this->closureRow('demo-network-1', 'demo-user-3', 'demo-user-3', 0, $now),
         ]);
     }

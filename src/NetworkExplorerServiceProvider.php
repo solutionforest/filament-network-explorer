@@ -10,10 +10,10 @@ use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelDeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
-use SolutionForest\FilamentNetworkExplorer\Support\NullDeviceGraphSource;
-use SolutionForest\FilamentNetworkExplorer\Support\NullReferralGraphSource;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -49,8 +49,8 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
             return new NetworkExplorerConfig($config);
         });
 
-        $this->app->bind(DeviceGraphSource::class, NullDeviceGraphSource::class);
-        $this->app->bind(ReferralGraphSource::class, NullReferralGraphSource::class);
+        $this->app->bind(DeviceGraphSource::class, ReadModelDeviceGraphSource::class);
+        $this->app->bind(ReferralGraphSource::class, ReadModelReferralGraphSource::class);
         $this->app->bind(GraphCache::class, CacheGraphCache::class);
     }
 }

@@ -6,10 +6,10 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelDeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
-use SolutionForest\FilamentNetworkExplorer\Support\NullDeviceGraphSource;
-use SolutionForest\FilamentNetworkExplorer\Support\NullReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\ReadModelTables;
 
 it('loads the package configuration defaults', function (): void {
@@ -34,20 +34,22 @@ it('resolves the read model table names from configuration', function (): void {
         ->and($tables->referralStats)->toBe('referral_stats');
 });
 
-it('binds the safe default contract implementations', function (): void {
-    expect(app(DeviceGraphSource::class))->toBeInstanceOf(NullDeviceGraphSource::class)
-        ->and(app(ReferralGraphSource::class))->toBeInstanceOf(NullReferralGraphSource::class)
+it('binds the generic read-model sources by default', function (): void {
+    expect(app(DeviceGraphSource::class))->toBeInstanceOf(ReadModelDeviceGraphSource::class)
+        ->and(app(ReferralGraphSource::class))->toBeInstanceOf(ReadModelReferralGraphSource::class)
         ->and(app(GraphCache::class))->toBeInstanceOf(CacheGraphCache::class);
 });
 
-it('returns empty graphs from the null sources', function (): void {
+it('degrades gracefully when the read-model tables are absent', function (): void {
     $scope = new GraphScope;
     $devices = app(DeviceGraphSource::class);
     $referrals = app(ReferralGraphSource::class);
 
     expect($devices->clusters($scope))->toBe([])
-        ->and($devices->revision())->toBe('empty')
+        ->and($devices->cluster('missing', $scope))->toBeNull()
         ->and($referrals->networks($scope))->toBe([])
+        ->and($referrals->network('missing', $scope))->toBeNull()
         ->and($referrals->leaderboards(10))->toBe(['direct' => [], 'downstream' => []])
-        ->and($referrals->revision())->toBe('empty');
+        ->and($devices->revision())->toBeString()
+        ->and($referrals->revision())->toBeString();
 });
