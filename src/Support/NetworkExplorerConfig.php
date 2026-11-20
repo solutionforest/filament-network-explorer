@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer\Support;
+
+use Illuminate\Contracts\Config\Repository;
+
+final readonly class NetworkExplorerConfig
+{
+    public function __construct(private Repository $repository) {}
+
+    public function clientView(): bool
+    {
+        return $this->toBool($this->value('client_view', false), false);
+    }
+
+    public function deviceMapEnabled(): bool
+    {
+        return $this->viewEnabled('device_map');
+    }
+
+    public function referralExplorerEnabled(): bool
+    {
+        return $this->viewEnabled('referral_explorer');
+    }
+
+    public function sharedAccountThreshold(): int
+    {
+        return $this->toInt($this->value('shared_account_threshold', 2), 2);
+    }
+
+    public function criticalSeverityThreshold(): int
+    {
+        return $this->severityThreshold('critical', 100);
+    }
+
+    public function warningSeverityThreshold(): int
+    {
+        return $this->severityThreshold('warning', 40);
+    }
+
+    public function maxNodesPerView(): int
+    {
+        return $this->toInt($this->value('max_nodes_per_view', 5000), 5000);
+    }
+
+    public function cacheStore(): ?string
+    {
+        $store = $this->value('cache.store', null);
+
+        return is_string($store) && $store !== '' ? $store : null;
+    }
+
+    public function cacheTtl(): int
+    {
+        return $this->toInt($this->value('cache.ttl', 300), 300);
+    }
+
+    public function cachePrefix(): string
+    {
+        return $this->toString($this->value('cache.prefix', 'network-explorer'), 'network-explorer');
+    }
+
+    public function redactIdentifiers(): bool
+    {
+        return $this->toBool($this->value('client.redact_identifiers', true), true);
+    }
+
+    public function demoTatasetPath(): ?string
+    {
+        $path = $this->value('demo.dataset_path', null);
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    public function tables(): ReadModelTables
+    {
+        $tables = $this->value('tables', []);
+        $defaults = new ReadModelTables;
+
+        if (! is_array($tables)) {
+            return $defaults;
+        }
+
+        return new ReadModelTables(
+            deviceClusters: $this->tableName($tables, 'device_clusters', $defaults->deviceClusters),
+            deviceClusterMembers: $this->tableName($tables, 'device_cluster_members', $defaults->deviceClusterMembers),
+            deviceLinks: $this->tableName($tables, 'device_links', $defaults->deviceLinks),
+            referralClosure: $this->tableName($tables, 'referral_closure', $defaults->referralClosure),
+            referralStats: $this->tableName($tables, 'referral_stats', $defaults->referralStats),
+        );
+    }
+
+    private function viewEnabled(string $view): bool
+    {
+        $views = $this->value('views', []);
+
+        if (! is_array($views)) {
+            return true;
+        }
+
+        $enabled = $views[$view] ?? true;
+
+        return is_bool($enabled) ? $enabled : true;
+    }
+
+    private function severityThreshold(string $band, int $default): int
+    {
+        $severity = $this->value('severity', []);
+
+        if (! is_array($severity)) {
+            return $default;
+        }
+
+        return $this->toInt($severity[$band] ?? $default, $default);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $tables
+     */
+    private function tableName(array $tables, string $key, string $default): string
+    {
+        $value = $tables[$key] ?? $default;
+
+        return $this->toString($value, $default);
+    }
+
+    private function value(string $key, mixed $default): mixed
+    {
+        return $this->repository->get('network-explorer.'.$key, $default);
+    }
+
+    private function toBool(mixed $value, bool $default): bool
+    {
+        return is_bool($value) ? $value : $default;
+    }
+
+    private function toInt(mixed $value, int $default): int
+    {
+        return is_int($value) ? $value : $default;
+    }
+
+    private function toString(mixed $value, string $default): string
+    {
+        return is_string($value) && $value !== '' ? $value : $default;
+    }
+}

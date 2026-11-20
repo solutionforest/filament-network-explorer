@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer;
+
+use BackedEnum;
+use Filament\Contracts\Plugin;
+use Filament\Panel;
+use Illuminate\Contracts\Support\Htmlable;
+use SolutionForest\FilamentNetworkExplorer\Pages\Client\DeviceRelationshipMap as ClientDeviceRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
+use SolutionForest\FilamentNetworkExplorer\Pages\DeviceRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
+use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use UnitEnum;
+
+/**
+ * Filament panel plugin.
+ *
+ * Instances are created per panel, so every configuration value is instance
+ * state. Nothing is stored statically, which keeps panel registration and page
+ * rendering safe under Laravel Octane.
+ */
+final class NetworkExplorerPlugin implements Plugin
+{
+    public const ID = 'filament-network-explorer';
+
+    private ?bool $clientView = null;
+
+    private ?bool $deviceMap = null;
+
+    private ?bool $referralExplorer = null;
+
+    private string|UnitEnum|null $navigationGroup = null;
+
+    private string|BackedEnum|Htmlable|null $navigationIcon = null;
+
+    private ?int $navigationSort = null;
+
+    private ?int $cacheTtl = null;
+
+    private ?int $sharedAccountThreshold = null;
+
+    private ?int $maxNodesPerView = null;
+
+    public function __construct(private readonly NetworkExplorerConfig $config) {}
+
+    public static function make(?NetworkExplorerConfig $config = null): static
+    {
+        if (! $config instanceof NetworkExplorerConfig) {
+            /** @var NetworkExplorerConfig $resolved */
+            $resolved = app(NetworkExplorerConfig::class);
+            $config = $resolved;
+        }
+
+        return new self($config);
+    }
+
+    public function getId(): string
+    {
+        return self::ID;
+    }
+
+    public function register(Panel $panel): void
+    {
+        $pages = [];
+
+        if ($this->hasDeviceMap()) {
+            $pages[] = $this->isClientView()
+                ? ClientDeviceRelationshipMap::class
+                : DeviceRelationshipMap::class;
+        }
+
+        if ($this->hasReferralExplorer()) {
+            $pages[] = $this->isClientView()
+                ? ClientReferralNetworkExplorer::class
+                : ReferralNetworkExplorer::class;
+        }
+
+        if ($pages === []) {
+            return;
+        }
+
+        $panel->pages($pages);
+    }
+
+    public function boot(Panel $panel): void
+    {
+        // Intentionally empty: all registration happens in register().
+    }
+
+    public function clientView(bool $enabled = true): static
+    {
+        $this->clientView = $enabled;
+
+        return $this;
+    }
+
+    public function deviceMap(bool $enabled = true): static
+    {
+        $this->deviceMap = $enabled;
+
+        return $this;
+    }
+
+    public function referralExplorer(bool $enabled = true): static
+    {
+        $this->referralExplorer = $enabled;
+
+        return $this;
+    }
+
+    public function navigationGroup(string|UnitEnum|null $group): static
+    {
+        $this->navigationGroup = $group;
+
+        return $this;
+    }
+
+    public function navigationIcon(string|BackedEnum|Htmlable|null $icon): static
+    {
+        $this->navigationIcon = $icon;
+
+        return $this;
+    }
+
+    public function navigationSort(?int $sort): static
+    {
+        $this->navigationSort = $sort;
+
+        return $this;
+    }
+
+    public function cacheTtl(int $seconds): static
+    {
+        $this->cacheTtl = $seconds;
+
+        return $this;
+    }
+
+    public function sharedAccountThreshold(int $threshold): static
+    {
+        $this->sharedAccountThreshold = $threshold;
+
+        return $this;
+    }
+
+    public function maxNodesPerView(int $maxNodes): static
+    {
+        $this->maxNodesPerView = $maxNodes;
+
+        return $this;
+    }
+
+    public function isClientView(): bool
+    {
+        return $this->clientView ?? $this->config->clientView();
+    }
+
+    public function hasDeviceMap(): bool
+    {
+        return $this->deviceMap ?? $this->config->deviceMapEnabled();
+    }
+
+    public function hasReferralExplorer(): bool
+    {
+        return $this->referralExplorer ?? $this->config->referralExplorerEnabled();
+    }
+
+    public function getNavigationGroup(): string|UnitEnum|null
+    {
+        return $this->navigationGroup;
+    }
+
+    public function getNavigationIcon(): string|BackedEnum|Htmlable|null
+    {
+        return $this->navigationIcon;
+    }
+
+    public function getNavigationSort(): ?int
+    {
+        return $this->navigationSort;
+    }
+
+    public function getCacheTtl(): int
+    {
+        return $this->cacheTtl ?? $this->config->cacheTtl();
+    }
+
+    public function getSharedAccountThreshold(): int
+    {
+        return $this->sharedAccountThreshold ?? $this->config->sharedAccountThreshold();
+    }
+
+    public function getMaxNodesPerView(): int
+    {
+        return $this->maxNodesPerView ?? $this->config->maxNodesPerView();
+    }
+
+    public function shouldRedactIdentifiers(): bool
+    {
+        return $this->isClientView() && $this->config->redactIdentifiers();
+    }
+}
