@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
+use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
+use SolutionForest\FilamentNetworkExplorer\Tests\Fixtures\User;
+use SolutionForest\FilamentNetworkExplorer\Widgets\DeviceRelationshipMapWidget;
+use SolutionForest\FilamentNetworkExplorer\Widgets\ReferralNetworkExplorerWidget;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    app(DemoGraphSeeder::class)->run();
+
+    $this->actingAs(new User);
+});
+
+it('serves the admin overview payload', function (): void {
+    $response = $this->getJson('/admin/network-explorer/overview');
+
+    $response->assertOk()
+        ->assertJsonPath('mode', 'admin')
+        ->assertJsonPath('redact_identifiers', false)
+        ->assertJsonPath('device_map.totals.clusters', 1)
+        ->assertJsonPath('device_map.totals.devices', 2)
+        ->assertJsonPath('device_map.totals.accounts', 3)
+        ->assertJsonPath('device_map.clusters.0.id', 'demo-cluster-1')
+        ->assertJsonPath('device_map.clusters.0.devices.0.fingerprint', 'demo-fingerprint-a')
+        ->assertJsonPath('device_map.clusters.0.edges.0', [0, 1, 2])
+        ->assertJsonPath('referral.totals.networks', 1)
+        ->assertJsonPath('referral.totals.users', 4)
+        ->assertJsonPath('referral.networks.0.id', 'demo-network-1')
+        ->assertJsonStructure([
+            'device_map' => ['clusters', 'totals'],
+            'referral' => ['networks', 'leaderboards' => ['direct', 'downstream'], 'totals'],
+        ]);
+});
+
+it('serves a referral network with integer edge indexes', function (): void {
+    $response = $this->getJson('/admin/network-explorer/networks/demo-network-1');
+
+    $response->assertOk()
+        ->assertJsonPath('summary.id', 'demo-network-1')
+        ->assertJsonPath('summary.size', 4)
+        ->assertJsonCount(4, 'nodes')
+        ->assertJsonCount(3, 'edges')
+        ->assertJsonPath('nodes.0.id', 'demo-user-1')
+        ->assertJsonPath('nodes.0.depth', null)
+        ->assertJsonPath('nodes.0.dir', 2)
+        ->assertJsonPath('nodes.0.tot', 3)
+        ->assertJsonPath('edges.0', [0, 1]);
+
+    $edges = $response->json('edges');
+
+    expect($edges)->each(fn ($edge) => $edge->toHaveCount(2));
+});
+
+it('serves device ring accounts', function (): void {
+    $this->getJson('/admin/network-explorer/devices/demo-device-a/accounts')
+        ->assertOk()
+        ->assertJsonPath('device.id', 'demo-device-a')
+        ->assertJsonPath('device.fingerprint', 'demo-fingerprint-a')
+        ->assertJsonPath('accounts', ['1001', '1002', '1003']);
+});
+
+it('searches server-side', function (): void {
+    $this->getJson('/admin/network-explorer/search?q=demo-device')
+        ->assertOk()
+        ->assertJsonPath('results.0.type', 'device')
+        ->assertJsonPath('results.0.id', 'demo-device-a')
+        ->assertJsonPath('results.0.label', 'Pixel 8');
+
+    $this->getJson('/admin/network-explorer/search?q=demo-network')
+        ->assertOk()
+        ->assertJsonFragment(['type' => 'network', 'id' => 'demo-network-1']);
+});
+
+it('redacts identifiers on the client panel', function (): void {
+    $overview = $this->getJson('/client/network-explorer/overview');
+
+    $overview->assertOk()
+        ->assertJsonPath('mode', 'client')
+        ->assertJsonPath('redact_identifiers', true);
+
+    $cluster = $overview->json('device_map.clusters.0');
+    $device = $overview->json('device_map.clusters.0.devices.0');
+
+    expect($cluster['id'])->toStartWith('redacted-')
+        ->and($device['id'])->toStartWith('redacted-')
+        ->and($device)->not->toHaveKey('fingerprint');
+
+    $accounts = $this->getJson('/client/network-explorer/devices/demo-device-a/accounts');
+
+    $accounts->assertOk()
+        ->assertJsonPath('redact_identifiers', true);
+
+    expect($accounts->json('device.id'))->toStartWith('redacted-')
+        ->and($accounts->json('accounts.0'))->toStartWith('redacted-');
+
+    $search = $this->getJson('/client/network-explorer/search?q=demo-device');
+
+    $search->assertOk();
+    expect($search->json('results.0.id'))->toStartWith('redacted-')
+        ->and($search->json('results.0.label'))->not->toContain('demo-device-a');
+});
+
+it('returns 404 for unknown graphs', function (): void {
+    $this->getJson('/admin/network-explorer/networks/missing')->assertNotFound();
+    $this->getJson('/admin/network-explorer/devices/missing/accounts')->assertNotFound();
+});
+
+it('requires authentication', function (): void {
+    auth()->logout();
+
+    $response = $this->getJson('/admin/network-explorer/overview');
+
+    expect($response->status())->toBeIn([302, 401]);
+});
+
+it('serves ETag and answers conditional requests with 304', function (): void {
+    $response = $this->getJson('/admin/network-explorer/overview');
+
+    $response->assertOk();
+    $etag = $response->headers->get('ETag');
+
+    expect($etag)->toBeString()->not->toBe('');
+
+    $this->withHeaders(['If-None-Match' => $etag])
+        ->getJson('/admin/network-explorer/overview')
+        ->assertStatus(304);
+});
+
+it('enforces the optional authorization gate', function (): void {
+    config()->set('network-explorer.authorization.ability', 'network-explorer.view');
+
+    Gate::define('network-explorer.view', fn (User $user): bool => false);
+
+    $this->getJson('/admin/network-explorer/overview')->assertForbidden();
+
+    Gate::define('network-explorer.view', fn (User $user): bool => true);
+
+    $this->getJson('/admin/network-explorer/overview')->assertOk();
+});
+
+it('passes endpoint urls, thresholds and the redaction flag to the renderer', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    $admin = (new DeviceRelationshipMapWidget)->getRendererConfiguration();
+
+    expect($admin['kind'])->toBe('device-map')
+        ->and($admin['mode'])->toBe('admin')
+        ->and($admin['redact_identifiers'])->toBeFalse()
+        ->and($admin['thresholds'])->toBe([
+            'shared_accounts' => 2,
+            'critical' => 100,
+            'warning' => 40,
+        ])
+        ->and($admin['endpoints']['overview'])->toContain('/admin/network-explorer/overview')
+        ->and($admin['endpoints']['network'])->toContain('__NETWORK__')
+        ->and($admin['endpoints']['device_accounts'])->toContain('__DEVICE__');
+
+    Filament::setCurrentPanel(Filament::getPanel('client'));
+
+    $client = (new ReferralNetworkExplorerWidget)->getRendererConfiguration();
+
+    expect($client['kind'])->toBe('referral-explorer')
+        ->and($client['mode'])->toBe('client')
+        ->and($client['redact_identifiers'])->toBeTrue()
+        ->and($client['endpoints']['overview'])->toContain('/client/network-explorer/overview');
+});
+
+it('renders the explorer pages through the js widget', function (): void {
+    $deviceMap = $this->get('/admin/device-relationship-map');
+
+    $deviceMap->assertOk();
+    expect($deviceMap->getContent())->toContain('jsWidgetComponent');
+
+    $referral = $this->get('/admin/referral-network-explorer');
+
+    $referral->assertOk();
+    expect($referral->getContent())->toContain('jsWidgetComponent');
+
+    $client = $this->get('/client/device-relationship-map');
+
+    $client->assertOk();
+    expect($client->getContent())->toContain('jsWidgetComponent');
+});

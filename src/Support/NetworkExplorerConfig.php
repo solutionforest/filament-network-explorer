@@ -62,6 +62,13 @@ final readonly class NetworkExplorerConfig
         return $this->toString($this->value('cache.prefix', 'network-explorer'), 'network-explorer');
     }
 
+    public function authorizationAbility(): ?string
+    {
+        $ability = $this->value('authorization.ability', null);
+
+        return is_string($ability) && $ability !== '' ? $ability : null;
+    }
+
     public function redactIdentifiers(): bool
     {
         return $this->toBool($this->value('client.redact_identifiers', true), true);

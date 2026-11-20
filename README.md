@@ -15,11 +15,11 @@ aware, ships a read-only client mode that redacts account identifiers and
 fingerprints, and keeps every piece of state request scoped so it is safe under
 Laravel Octane.
 
-> **Status: milestone 1 — scaffold.** The plugin skeleton, panel registration,
+> **Status: milestone 3 — data endpoints and JS wiring.** The plugin skeleton,
 > generic read-model sources, source contracts, config, migrations, demo seeder,
-> Pest/PHPStan toolchain, and architecture diagrams are in place. The SQL
-> aggregation jobs, typed endpoint DTOs, `HasJsRenderer` widgets, and the
-> three.js frontend land in later milestones.
+> HTTP data endpoints, `HasJsRenderer` widgets, and the Pest/PHPStan toolchain
+> are in place. The three.js visualisations replace the placeholder renderer in
+> milestone 4.
 
 ## Architecture
 
@@ -139,6 +139,62 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
 $this->app->bind(DeviceGraphSource::class, App\Graph\FitCityDeviceGraphSource::class);
 ```
 
+## HTTP data endpoints
+
+Each panel gets its own authenticated endpoints under
+`/{panel-path}/network-explorer`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `overview` | Device clusters (devices + shared-account edges) and referral network summaries + leaderboards. |
+| GET | `networks/{network}` | One referral network with nodes, depths, reach metrics, and directional edges. |
+| GET | `devices/{device}/accounts` | Device detail plus the account list for the ring detail panel. |
+| GET | `search?q=` | Server-side device, network, and user search. |
+
+All endpoints:
+
+- require the panel's authentication guard, plus the optional
+  `authorization.ability` Gate check;
+- return `application/json` with ETag and `Cache-Control: private`;
+- answer `If-None-Match` with `304 Not Modified`;
+- are cached by dataset revision through `GraphCache`;
+- redact ids, fingerprints, and account ids on client panels;
+- return `404` for unknown networks or devices.
+
+Payloads are built for rendering, not for mirroring the database: edges carry
+integer node indexes (`[from, to]` and `[from, to, weight]`), nodes and edges are
+separate arrays, and zero/empty optional fields are omitted.
+
+### Renderer wiring
+
+The explorer pages embed a `HasJsRenderer` widget. The widget returns the
+registered ES module through `getRendererConfiguration()` and passes only what
+the frontend needs:
+
+```php
+[
+    'kind' => 'device-map',
+    'mode' => 'admin', // or client
+    'redact_identifiers' => false,
+    'thresholds' => [
+        'shared_accounts' => 2,
+        'critical' => 100,
+        'warning' => 40,
+    ],
+    'endpoints' => [
+        'overview' => '.../network-explorer/overview',
+        'network' => '.../network-explorer/networks/__NETWORK__',
+        'device_accounts' => '.../network-explorer/devices/__DEVICE__/accounts',
+        'search' => '.../network-explorer/search',
+    ],
+]
+```
+
+The module is registered with `FilamentAsset` as `network-explorer`; run
+`php artisan filament:assets` after installing or updating the package. The
+milestone 3 module renders a data preview to prove the plumbing; milestone 4
+replaces it with the three.js map and referral explorer.
+
 ## Registering the plugin
 
 Register the plugin per panel. Each panel gets its own plugin instance, so
@@ -211,6 +267,7 @@ Every setter is instance-scoped; call them while building the panel:
 - rendering cap (`max_nodes_per_view`)
 - cache store / TTL / prefix (`cache.*`)
 - client privacy switch (`client.redact_identifiers`)
+- optional data-endpoint Gate ability (`authorization.ability`)
 - optional demo dataset path (`demo.dataset_path`)
 
 ## Source contracts
@@ -269,6 +326,9 @@ composer pest -- --filter=Demo
   leaderboards, pagination, search).
 - `tests/Feature/ServiceProviderTest.php` — the generic sources are the default
   bindings and return empty graphs when the tables are absent.
+- `tests/Feature/Http/GraphEndpointsTest.php` — overview, network, device-account,
+  and search payloads; auth and optional Gate access; client redaction; 404s;
+  ETag/304; renderer configuration; and page rendering through the JS widget.
 
 ## Octane and multi-panel guarantees
 
@@ -299,7 +359,7 @@ than static analysis.
 
 1. **Scaffold** — plugin, panels, contracts, config, read-model migrations, generic sources, demo seeder, Pest + PHPStan level 10.
 2. SQL aggregation jobs and typed payload DTOs.
-3. `HasJsRenderer` pages/widgets and HTTP endpoints.
+3. **Done** — `HasJsRenderer` widgets, HTTP data endpoints, ETag caching, server-side search, client-mode redaction.
 4. three.js frontend: device map and referral explorer, orbit/zoom/hover/click/search, arrows, node detail, responsive layout, 2D fallback.
 5. Octane and client-panel hardening.
 6. Expanded Pest suite and PHPStan hardening.

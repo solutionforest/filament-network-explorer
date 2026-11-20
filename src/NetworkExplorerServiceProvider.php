@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer;
 
+use Filament\Support\Assets\Js;
+use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Foundation\Application;
 use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Contracts\DeviceGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelDeviceGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
@@ -51,6 +55,17 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
 
         $this->app->bind(DeviceGraphSource::class, ReadModelDeviceGraphSource::class);
         $this->app->bind(ReferralGraphSource::class, ReadModelReferralGraphSource::class);
+        $this->app->bind(GraphSearch::class, ReadModelGraphSearch::class);
         $this->app->bind(GraphCache::class, CacheGraphCache::class);
+    }
+
+    public function packageBooted(): void
+    {
+        FilamentAsset::register(
+            [
+                Js::make('network-explorer', __DIR__.'/../resources/dist/network-explorer.js')->loadedOnRequest(),
+            ],
+            package: self::PACKAGE_NAME,
+        );
     }
 }

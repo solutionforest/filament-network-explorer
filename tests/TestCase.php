@@ -56,7 +56,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function defineEnvironment($app): void
     {
-        $app['config']->set('app.key', 'base64:dGVzdC1rZXktZm9yLWZpbGFtZW50LW5ldHdvcmstZXhwbG9yZXI=');
+        $app['config']->set('app.key', 'base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=');
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
             'driver' => 'sqlite',

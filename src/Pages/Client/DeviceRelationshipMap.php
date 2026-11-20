@@ -6,8 +6,10 @@ namespace SolutionForest\FilamentNetworkExplorer\Pages\Client;
 
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
+use Filament\Widgets\Widget;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\AuthorizesNetworkExplorerAccess;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\HasNetworkExplorerNavigation;
+use SolutionForest\FilamentNetworkExplorer\Widgets\DeviceRelationshipMapWidget;
 
 class DeviceRelationshipMap extends Page
 {
@@ -35,13 +37,10 @@ class DeviceRelationshipMap extends Page
     }
 
     /**
-     * @return array<string, mixed>
+     * @return class-string<Widget>
      */
-    protected function getViewData(): array
+    public function getGraphWidget(): string
     {
-        return [
-            'mode' => 'client',
-            'redactIdentifiers' => true,
-        ];
+        return DeviceRelationshipMapWidget::class;
     }
 }

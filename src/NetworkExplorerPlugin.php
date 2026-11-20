@@ -8,6 +8,8 @@ use BackedEnum;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Route;
+use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\DeviceRelationshipMap as ClientDeviceRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\DeviceRelationshipMap;
@@ -78,11 +80,21 @@ final class NetworkExplorerPlugin implements Plugin
                 : ReferralNetworkExplorer::class;
         }
 
-        if ($pages === []) {
-            return;
+        if ($pages !== []) {
+            $panel->pages($pages);
         }
 
-        $panel->pages($pages);
+        $panel->authenticatedRoutes(static function (Panel $panel): void {
+            Route::prefix('network-explorer')
+                ->middleware('auth:'.$panel->getAuthGuard())
+                ->name('network-explorer.')
+                ->group(static function (): void {
+                    Route::get('overview', [GraphController::class, 'overview'])->name('overview');
+                    Route::get('networks/{network}', [GraphController::class, 'network'])->name('networks.show');
+                    Route::get('devices/{device}/accounts', [GraphController::class, 'deviceAccounts'])->name('devices.accounts');
+                    Route::get('search', [GraphController::class, 'search'])->name('search');
+                });
+        });
     }
 
     public function boot(Panel $panel): void
@@ -196,6 +208,16 @@ final class NetworkExplorerPlugin implements Plugin
     public function getMaxNodesPerView(): int
     {
         return $this->maxNodesPerView ?? $this->config->maxNodesPerView();
+    }
+
+    public function getCriticalSeverityThreshold(): int
+    {
+        return $this->config->criticalSeverityThreshold();
+    }
+
+    public function getWarningSeverityThreshold(): int
+    {
+        return $this->config->warningSeverityThreshold();
     }
 
     public function shouldRedactIdentifiers(): bool

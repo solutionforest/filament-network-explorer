@@ -1,0 +1,280 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer\Sources;
+
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
+use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
+use SolutionForest\FilamentNetworkExplorer\Data\DeviceNode;
+use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
+use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\Row;
+
+/**
+ * Generic server-side search over the read-model tables.
+ */
+final class ReadModelGraphSearch implements GraphSearch
+{
+    public function __construct(private readonly NetworkExplorerConfig $config) {}
+
+    public function search(string $query, int $limit): array
+    {
+        $term = trim($query);
+
+        if ($term === '') {
+            return [];
+        }
+
+        $limit = max(1, min(100, $limit));
+        $like = '%'.$term.'%';
+
+        $results = [];
+        $seen = [];
+
+        foreach ($this->deviceMatches($like, $limit) as $result) {
+            $key = $result->type.':'.$result->id;
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $results[] = $result;
+
+            if (count($results) >= $limit) {
+                return $results;
+            }
+        }
+
+        foreach ($this->networkMatches($like, $limit) as $result) {
+            $key = $result->type.':'.$result->id;
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $results[] = $result;
+
+            if (count($results) >= $limit) {
+                return $results;
+            }
+        }
+
+        foreach ($this->userMatches($like, $limit) as $result) {
+            $key = $result->type.':'.$result->id;
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $results[] = $result;
+
+            if (count($results) >= $limit) {
+                return $results;
+            }
+        }
+
+        return $results;
+    }
+
+    public function device(string $deviceId): ?DeviceNode
+    {
+        $table = $this->config->tables()->deviceClusterMembers;
+
+        if (! Schema::hasTable($table)) {
+            return null;
+        }
+
+        $row = DB::table($table)->where('device_id', $deviceId)->first();
+
+        if (! is_object($row)) {
+            return null;
+        }
+
+        $data = Row::toArray($row);
+
+        return new DeviceNode(
+            id: Row::string($data, 'device_id'),
+            fingerprint: Row::string($data, 'fingerprint'),
+            model: Row::string($data, 'model'),
+            os: Row::string($data, 'os'),
+            accountCount: Row::int($data, 'account_count'),
+            accounts: Row::stringList($data, 'accounts'),
+            position: $this->coordinates($data),
+        );
+    }
+
+    public function revision(): string
+    {
+        $tables = $this->config->tables();
+
+        $parts = [
+            $this->tableRevision($tables->deviceClusterMembers),
+            $this->tableRevision($tables->referralStats),
+            $this->tableRevision($tables->referralClosure),
+        ];
+
+        return md5(implode('|', $parts));
+    }
+
+    /**
+     * @return list<SearchResult>
+     */
+    private function deviceMatches(string $like, int $limit): array
+    {
+        $table = $this->config->tables()->deviceClusterMembers;
+
+        if (! Schema::hasTable($table)) {
+            return [];
+        }
+
+        $rows = DB::table($table)
+            ->select('device_id', 'fingerprint', 'model')
+            ->where(function (Builder $query) use ($like): void {
+                $query->where('device_id', 'like', $like)
+                    ->orWhere('fingerprint', 'like', $like)
+                    ->orWhere('model', 'like', $like)
+                    ->orWhere('accounts', 'like', $like);
+            })
+            ->orderBy('device_id')
+            ->limit($limit)
+            ->get();
+
+        $results = [];
+
+        foreach ($rows as $row) {
+            $data = Row::toArray($row);
+            $id = Row::string($data, 'device_id');
+            $model = Row::string($data, 'model');
+
+            if ($id === '') {
+                continue;
+            }
+
+            $results[] = new SearchResult(
+                type: 'device',
+                id: $id,
+                label: $model !== '' ? $model : $id,
+            );
+        }
+
+        return $results;
+    }
+
+    /**
+     * @return list<SearchResult>
+     */
+    private function networkMatches(string $like, int $limit): array
+    {
+        $table = $this->config->tables()->referralStats;
+
+        if (! Schema::hasTable($table)) {
+            return [];
+        }
+
+        $rows = DB::table($table)
+            ->select('network_id')
+            ->where(function (Builder $query) use ($like): void {
+                $query->where('network_id', 'like', $like)
+                    ->orWhere('root_id', 'like', $like);
+            })
+            ->orderByDesc('size')
+            ->limit($limit)
+            ->get();
+
+        $results = [];
+
+        foreach ($rows as $row) {
+            $id = Row::string(Row::toArray($row), 'network_id');
+
+            if ($id === '') {
+                continue;
+            }
+
+            $results[] = new SearchResult(
+                type: 'network',
+                id: $id,
+                label: 'Network '.$id,
+            );
+        }
+
+        return $results;
+    }
+
+    /**
+     * @return list<SearchResult>
+     */
+    private function userMatches(string $like, int $limit): array
+    {
+        $table = $this->config->tables()->referralClosure;
+
+        if (! Schema::hasTable($table)) {
+            return [];
+        }
+
+        $rows = DB::table($table)
+            ->select('ancestor_id', 'network_id')
+            ->where(function (Builder $query) use ($like): void {
+                $query->where('ancestor_id', 'like', $like)
+                    ->orWhere('descendant_id', 'like', $like);
+            })
+            ->orderBy('ancestor_id')
+            ->limit($limit)
+            ->get();
+
+        $results = [];
+        $seen = [];
+
+        foreach ($rows as $row) {
+            $data = Row::toArray($row);
+            $id = Row::string($data, 'ancestor_id');
+
+            if ($id === '' || isset($seen[$id])) {
+                continue;
+            }
+
+            $seen[$id] = true;
+            $results[] = new SearchResult(
+                type: 'user',
+                id: $id,
+                label: 'User '.$id,
+                contextId: Row::string($data, 'network_id'),
+            );
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     */
+    private function coordinates(array $data): ?Coordinates
+    {
+        $x = Row::float($data, 'x');
+        $y = Row::float($data, 'y');
+        $z = Row::float($data, 'z');
+
+        if ($x === null || $y === null || $z === null) {
+            return null;
+        }
+
+        return new Coordinates($x, $y, $z);
+    }
+
+    private function tableRevision(string $table): string
+    {
+        if (! Schema::hasTable($table)) {
+            return 'missing';
+        }
+
+        $max = DB::table($table)->max('updated_at');
+
+        return is_scalar($max) ? (string) $max : 'null';
+    }
+}
