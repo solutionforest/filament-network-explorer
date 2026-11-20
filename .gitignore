@@ -1,7 +1,9 @@
 /vendor/
+/node_modules/
 /.idea/
 /.vscode/
 /.phpunit.cache/
 /build/
 composer.lock
+package-lock.json
 .DS_Store
