@@ -51,7 +51,8 @@ it('can disable every explorer', function (): void {
     $panel->plugin(
         NetworkExplorerPlugin::make()
             ->entityMap(false)
-            ->referralExplorer(false),
+            ->referralExplorer(false)
+            ->activityInsights(false),
     );
 
     expect($panel->getPages())->toBe([]);

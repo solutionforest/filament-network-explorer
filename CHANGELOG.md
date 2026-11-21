@@ -2,6 +2,43 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.8.0 - 2026-11-21
+
+### Added
+
+- Quick look: `QuickLookAction` (a dialog for table rows and pages),
+  `QuickLookWidget`, a **Quick look** page and `NetworkGraph::quickLook()`.
+  It shows a node's key numbers, nearest relationships and yearly activity,
+  with an "Open full view" link that deep-links the explorer via `?focus=`.
+- Activity insights: `NetworkGraph::activity()` registers an activity stream
+  (for example reward redemptions). Adds `NetworkGraph::activityReport()`,
+  the `ActivityTrendWidget` stacked yearly chart, and an **Activity insights**
+  page with a per-person lookup.
+- `(graph, depth)` index for the tree count roll-up.
+
+### Fixed
+
+- Tree rebuild: referral cycles could loop the level walk up to its 100k
+  guard and leave nodes without a network. The walk now visits each node once,
+  and every cycle member is seeded.
+- Incremental tree rebuilds now reset the networks they touch, remove deleted
+  rows, keep counts and flags of untouched networks, and read the watermark
+  before scanning. Rebuilds of one graph no longer run at the same time.
+- Client mode: raw root ids no longer leak in the overview insights. Handles
+  are now short, deterministic and tamper-proof, so ETags stay stable.
+- Tenancy: endpoints are tenant routes and answer 404 without a tenant.
+- Endpoints answer 404 for explorers the panel switched off, and the permission
+  setting now applies to the pages too.
+- Search: rejects non-string input, caps the length, is rate limited, and
+  treats `%` and `_` literally on every database.
+- Ego endpoint no longer fails with numeric ids at two or more hops; hops are
+  capped at 4.
+- ETags match weak and listed `If-None-Match` values; responses send
+  `private, no-cache`.
+- Explorer: stale requests are cancelled, hidden canvases stop rendering, fog
+  scales with graph size, the tooltip clears with the scene, the WebGL context
+  is released, and very large networks no longer overflow the call stack.
+
 ## 0.7.0 - 2026-11-21
 
 ### Added

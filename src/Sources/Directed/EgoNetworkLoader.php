@@ -125,10 +125,10 @@ final readonly class EgoNetworkLoader
                 }
             }
 
-            $frontier = array_keys($next);
+            $frontier = array_map('strval', array_keys($next));
         }
 
-        $ids = array_keys($hopByNode);
+        $ids = array_map('strval', array_keys($hopByNode));
         $nodes = $this->nodes($nodeInfo, $ids, $hopByNode, $moreIn, $moreOut, $nodeId);
         [$edges, $omittedEdges] = $this->collectEdges($edgeMap, $hopByNode, $edgeBudget);
 

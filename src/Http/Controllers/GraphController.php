@@ -23,6 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class GraphController
 {
+    private const MAX_EGO_HOPS = 4;
+
     public function __construct(
         private readonly GraphPayloadFactory $payloads,
         private readonly GraphCache $cache,
@@ -33,7 +35,7 @@ final class GraphController
 
     public function overview(Request $request): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap() || $p->hasReferralExplorer());
 
         $scope = $this->scope();
         $payload = $this->resolve(
@@ -50,7 +52,7 @@ final class GraphController
 
     public function cluster(Request $request, string $cluster): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap());
 
         $redact = $this->redact();
         $scope = $this->scope();
@@ -80,7 +82,7 @@ final class GraphController
 
     public function network(Request $request, string $network): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasReferralExplorer() || $p->hasEntityMap());
 
         $redact = $this->redact();
         $scope = $this->scope();
@@ -110,7 +112,7 @@ final class GraphController
 
     public function entityAttributes(Request $request, string $entity): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap());
 
         $redact = $this->redact();
         $entityId = $entity;
@@ -139,9 +141,15 @@ final class GraphController
 
     public function search(Request $request): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap() || $p->hasReferralExplorer());
 
-        $query = $request->string('q')->trim()->toString();
+        $raw = $request->query('q', '');
+
+        if (! is_string($raw)) {
+            abort(422);
+        }
+
+        $query = mb_substr(trim($raw), 0, 64);
         $redact = $this->redact();
 
         $payload = $this->resolve(
@@ -158,7 +166,7 @@ final class GraphController
 
     public function followOverview(Request $request): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasFollowExplorer());
 
         $graph = $this->config->followGraph();
 
@@ -180,7 +188,7 @@ final class GraphController
 
     public function followEgo(Request $request, string $person): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasFollowExplorer());
 
         $graph = $this->config->followGraph();
 
@@ -202,7 +210,7 @@ final class GraphController
         }
 
         $hops = $request->integer('hops');
-        $hops = $hops >= 1 ? min($hops, 5) : $this->config->followEgoHops();
+        $hops = $hops >= 1 ? min($hops, self::MAX_EGO_HOPS) : $this->config->followEgoHops();
 
         $payload = $this->resolve(
             $this->cacheKey($graph, 'follow-ego:'.$personId.':'.$hops, $this->graphs->revision($graph)),
@@ -218,7 +226,7 @@ final class GraphController
 
     public function sharedOverview(Request $request): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
 
         $graph = $this->config->sharedGraph();
 
@@ -240,7 +248,7 @@ final class GraphController
 
     public function sharedGroup(Request $request, string $group): Response
     {
-        $this->authorizeRequest();
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
 
         $graph = $this->config->sharedGraph();
 
@@ -298,11 +306,10 @@ final class GraphController
     private function respond(Request $request, GraphPayload $payload): Response
     {
         $quotedEtag = '"'.$payload->etag.'"';
-        $headers = [
-            'Cache-Control' => 'private, max-age='.$this->plugin()->getCacheTtl(),
-        ];
+        $headers = ['Cache-Control' => 'private, no-cache'];
+        $sent = $request->getETags();
 
-        if ($request->header('If-None-Match') === $quotedEtag) {
+        if (in_array($quotedEtag, $sent, true) || in_array('W/'.$quotedEtag, $sent, true) || in_array('*', $sent, true)) {
             return response()
                 ->noContent(304)
                 ->withHeaders(['ETag' => $quotedEtag, ...$headers]);
@@ -314,9 +321,20 @@ final class GraphController
             ->withHeaders($headers);
     }
 
-    private function authorizeRequest(): void
+    /**
+     * @param  Closure(NetworkExplorerPlugin): bool  $enabled
+     */
+    private function authorizeRequest(Closure $enabled): void
     {
-        $this->plugin();
+        $plugin = $this->plugin();
+
+        if (! $enabled($plugin)) {
+            abort(404);
+        }
+
+        if ($this->panel()->hasTenancy() && $this->tenantKey() === 'none') {
+            abort(404);
+        }
 
         $ability = $this->config->authorizationAbility();
 
@@ -353,7 +371,7 @@ final class GraphController
     {
         return new GraphScope(
             tenantId: $this->tenantKey() === 'none' ? null : $this->tenantKey(),
-            limit: $this->config->maxNodesPerView(),
+            limit: $this->plugin()->getMaxNodesPerView(),
         );
     }
 

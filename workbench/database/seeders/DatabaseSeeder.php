@@ -23,5 +23,6 @@ final class DatabaseSeeder extends Seeder
         app(ShowcaseGraphSeeder::class)->run();
         app(FollowGraphSeeder::class)->run();
         app(CoPlayGraphSeeder::class)->run();
+        app(RewardRedemptionSeeder::class)->run();
     }
 }

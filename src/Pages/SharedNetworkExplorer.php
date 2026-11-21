@@ -7,12 +7,14 @@ namespace SolutionForest\FilamentNetworkExplorer\Pages;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Filament\Widgets\Widget;
+use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\AcceptsFocus;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\AuthorizesNetworkExplorerAccess;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\HasNetworkExplorerNavigation;
 use SolutionForest\FilamentNetworkExplorer\Widgets\SharedNetworkExplorerWidget;
 
 class SharedNetworkExplorer extends Page
 {
+    use AcceptsFocus;
     use AuthorizesNetworkExplorerAccess;
     use HasNetworkExplorerNavigation;
 

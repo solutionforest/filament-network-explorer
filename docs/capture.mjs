@@ -154,6 +154,19 @@ try {
     await orbit(200)
     await screenshot('shared-group-admin.png')
 
+    // Quick look dialog and yearly activity insights.
+    await page.goto(`${baseUrl}/admin/network-quick-look`)
+    await page.waitForLoadState('networkidle')
+    await page.locator('.fi-wi-widget', { hasText: 'Co play' }).locator('[wire\\:click^="mountAction"]').first().click()
+    await page.waitForSelector('.fi-network-quick-look', { timeout: 30_000 })
+    await page.waitForTimeout(800)
+    await screenshot('quick-look-dialog-admin.png')
+
+    await page.goto(`${baseUrl}/admin/network-activity-insights`)
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(1500)
+    await screenshot('activity-insights-admin.png')
+
     // Client panel: same views, identifiers hidden.
     await page.goto(`${baseUrl}/client/entity-relationship-map`)
     await settle()

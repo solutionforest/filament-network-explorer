@@ -6,8 +6,7 @@ namespace SolutionForest\FilamentNetworkExplorer\Support;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Support\Facades\Crypt;
-use Throwable;
+use RuntimeException;
 
 /**
  * Client-mode identifier codec.
@@ -28,42 +27,62 @@ final class ClientIdCodec
 
     public function __construct(private readonly Container $container) {}
 
+    private const CIPHER = 'aes-256-ctr';
+
+    private const IV_BYTES = 16;
+
     public function redact(string $id): string
     {
-        return self::REDACT_PREFIX.substr($this->hash($id), 0, 16);
+        return self::REDACT_PREFIX.substr(hash_hmac('sha256', 'redact|'.$id, $this->applicationKey()), 0, 16);
     }
 
+    /**
+     * Deterministic authenticated encryption (synthetic IV): the IV is a keyed
+     * MAC of the plaintext, so equal ids yield equal handles and any tampering
+     * fails the MAC check on resolve.
+     */
     public function handle(string $id): string
     {
-        $encrypted = Crypt::encryptString($id);
-        $encoded = rtrim(strtr(base64_encode($encrypted), '+/', '-_'), '=');
+        $iv = $this->syntheticIv($id);
+        $cipher = openssl_encrypt($id, self::CIPHER, $this->subKey('encrypt'), OPENSSL_RAW_DATA, $iv);
 
-        return self::HANDLE_PREFIX.$encoded;
+        if ($cipher === false) {
+            throw new RuntimeException('Unable to encode client handle.');
+        }
+
+        return self::HANDLE_PREFIX.rtrim(strtr(base64_encode($iv.$cipher), '+/', '-_'), '=');
     }
 
     public function resolve(string $handle): ?string
     {
-        if (! str_starts_with($handle, self::HANDLE_PREFIX)) {
+        if (! str_starts_with($handle, self::HANDLE_PREFIX) || strlen($handle) > 512) {
             return null;
         }
 
-        $encoded = substr($handle, strlen(self::HANDLE_PREFIX));
-        $decoded = base64_decode(strtr($encoded, '-_', '+/'), true);
+        $decoded = base64_decode(strtr(substr($handle, strlen(self::HANDLE_PREFIX)), '-_', '+/'), true);
 
-        if ($decoded === false) {
+        if ($decoded === false || strlen($decoded) <= self::IV_BYTES) {
             return null;
         }
 
-        try {
-            return Crypt::decryptString($decoded);
-        } catch (Throwable) {
+        $iv = substr($decoded, 0, self::IV_BYTES);
+        $id = openssl_decrypt(substr($decoded, self::IV_BYTES), self::CIPHER, $this->subKey('encrypt'), OPENSSL_RAW_DATA, $iv);
+
+        if ($id === false || ! hash_equals($this->syntheticIv($id), $iv)) {
             return null;
         }
+
+        return $id;
     }
 
-    private function hash(string $id): string
+    private function syntheticIv(string $id): string
     {
-        return hash_hmac('sha256', $id, $this->applicationKey());
+        return substr(hash_hmac('sha256', 'handle|'.$id, $this->subKey('mac'), true), 0, self::IV_BYTES);
+    }
+
+    private function subKey(string $purpose): string
+    {
+        return hash_hmac('sha256', 'network-explorer|'.$purpose, $this->applicationKey(), true);
     }
 
     private function applicationKey(): string

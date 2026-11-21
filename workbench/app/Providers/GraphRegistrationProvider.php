@@ -8,7 +8,7 @@ use Illuminate\Support\ServiceProvider;
 use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
 
 /**
- * Registers the demo `follows` graph for the workbench app.
+ * Registers the demo graphs and the reward redemption activity.
  */
 final class GraphRegistrationProvider extends ServiceProvider
 {
@@ -27,5 +27,15 @@ final class GraphRegistrationProvider extends ServiceProvider
         NetworkGraph::shared('shared-devices')
             ->pivot('user_devices', node: 'user_id', via: 'device_id')
             ->minShared(1);
+
+        NetworkGraph::activity('reward-redemptions')
+            ->label('Reward redemptions')
+            ->table('reward_redemptions')
+            ->actor('user_id')
+            ->item('reward_id')
+            ->occurredAt('redeemed_at')
+            ->quantity('quantity')
+            ->labels('rewards')
+            ->showOn('co-play');
     }
 }

@@ -40,6 +40,11 @@ use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
  */
 final class GraphPayloadFactory
 {
+    /**
+     * Insight entry keys that carry a raw entity id besides `id`.
+     */
+    private const PERSONAL_KEYS = ['root', 'root_id', 'node_id', 'entity_id', 'parent_id', 'referrer_id'];
+
     public function __construct(
         private readonly EntityGraphSource $entities,
         private readonly GraphManager $graphs,
@@ -1012,9 +1017,11 @@ final class GraphPayloadFactory
             $data = [];
 
             foreach ($entry as $key => $value) {
-                $data[(string) $key] = $key === 'id' && is_string($value)
-                    ? $this->codec->handle($value)
-                    : $value;
+                $data[(string) $key] = match (true) {
+                    $key === 'id' && is_string($value) => $this->codec->handle($value),
+                    in_array($key, self::PERSONAL_KEYS, true) => is_scalar($value) ? $this->redactId((string) $value, true) : null,
+                    default => $value,
+                };
             }
 
             $handled[] = $data;
@@ -1042,8 +1049,8 @@ final class GraphPayloadFactory
             $data = [];
 
             foreach ($entry as $key => $value) {
-                $data[(string) $key] = $key === 'id' && is_string($value)
-                    ? $this->redactId($value, true)
+                $data[(string) $key] = ($key === 'id' || in_array($key, self::PERSONAL_KEYS, true)) && is_scalar($value)
+                    ? $this->redactId((string) $value, true)
                     : $value;
             }
 

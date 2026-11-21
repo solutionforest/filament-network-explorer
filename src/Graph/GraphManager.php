@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Graph;
 
 use Closure;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityBuilder;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityDefinition;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityReport;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityTimeline;
 use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
@@ -16,6 +22,8 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\SharedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
+use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
+use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Sources\DirectedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ModelTreeGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\NullGraphSource;
@@ -42,7 +50,63 @@ final class GraphManager
     /** @var array<string, Closure(GraphDefinition): GraphSource> */
     private array $extensions = [];
 
+    private const REBUILD_LOCK_SECONDS = 3600;
+
+    /** @var array<string, ActivityDefinition> */
+    private array $activities = [];
+
     public function __construct(private readonly Container $container) {}
+
+    /**
+     * Register an activity stream (e.g. reward redemptions) for yearly insights.
+     */
+    public function activity(string $name): ActivityBuilder
+    {
+        if (trim($name) === '') {
+            throw new InvalidArgumentException('Activity name must not be empty.');
+        }
+
+        return new ActivityBuilder($this, $this->activities[$name] ?? new ActivityDefinition(name: $name));
+    }
+
+    public function registerActivity(ActivityDefinition $definition): void
+    {
+        $this->activities[$definition->name] = $definition;
+    }
+
+    public function hasActivity(string $name): bool
+    {
+        return isset($this->activities[$name]);
+    }
+
+    public function activityDefinition(string $name): ActivityDefinition
+    {
+        return $this->activities[$name] ?? throw new InvalidArgumentException("Activity [{$name}] is not registered.");
+    }
+
+    /**
+     * @return list<ActivityDefinition>
+     */
+    public function activities(): array
+    {
+        return array_values($this->activities);
+    }
+
+    /**
+     * Yearly counts for one activity, optionally for a single actor.
+     */
+    public function activityReport(string $name, int $years = 5, ?string $actor = null, int $limit = 10): ActivityReport
+    {
+        return $this->container->make(ActivityTimeline::class)->report($name, $years, $actor, $limit);
+    }
+
+    /**
+     * A one-node summary of its nearest relationships and activity.
+     */
+    public function quickLook(string $graph, string $node, int $limit = QuickLookService::DEFAULT_LIMIT): ?QuickLook
+    {
+        return $this->container->make(QuickLookService::class)->look($graph, $node, $limit);
+    }
 
     public function tree(string $name): TreeGraphBuilder
     {
@@ -282,6 +346,26 @@ final class GraphManager
     public function rebuild(string $graph, bool $full = false): GraphRebuildResult
     {
         $definition = $this->get($graph);
+        $store = $this->container->make(CacheRepository::class)->getStore();
+
+        if (! $store instanceof LockProvider) {
+            return $this->performRebuild($definition, $graph, $full);
+        }
+
+        // One rebuild per graph at a time: a second caller waits for the first
+        // instead of interleaving writes into the same read-model rows.
+        $lock = $store->lock('network-explorer:rebuild:'.$graph, self::REBUILD_LOCK_SECONDS);
+        $lock->block(self::REBUILD_LOCK_SECONDS);
+
+        try {
+            return $this->performRebuild($definition, $graph, $full);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function performRebuild(GraphDefinition $definition, string $graph, bool $full): GraphRebuildResult
+    {
         $started = hrtime(true);
         $result = $this->source($graph)->rebuild($definition, $full);
 

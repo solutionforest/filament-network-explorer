@@ -10,12 +10,14 @@ use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Route;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
+use SolutionForest\FilamentNetworkExplorer\Pages\ActivityInsights;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\FollowingNetworkExplorer as ClientFollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\SharedNetworkExplorer as ClientSharedNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\EntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\FollowingNetworkExplorer;
+use SolutionForest\FilamentNetworkExplorer\Pages\NetworkQuickLook;
 use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\SharedNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
@@ -41,6 +43,10 @@ final class NetworkExplorerPlugin implements Plugin
     private ?bool $followExplorer = null;
 
     private ?bool $sharedExplorer = null;
+
+    private bool $quickLookPage = true;
+
+    private bool $activityInsights = true;
 
     private string|UnitEnum|null $navigationGroup = null;
 
@@ -103,11 +109,22 @@ final class NetworkExplorerPlugin implements Plugin
                 : SharedNetworkExplorer::class;
         }
 
+        if ($this->quickLookPage && ($this->hasReferralExplorer() || $this->hasFollowExplorer() || $this->hasSharedExplorer())) {
+            $pages[] = NetworkQuickLook::class;
+        }
+
+        if ($this->activityInsights) {
+            $pages[] = ActivityInsights::class;
+        }
+
         if ($pages !== []) {
             $panel->pages($pages);
         }
 
-        $panel->authenticatedRoutes(static function (Panel $panel): void {
+        // Tenant routes resolve the current tenant (and the `{tenant}` prefix) so
+        // cache keys and graph scopes are tenant-aware; without tenancy they are
+        // plain authenticated routes.
+        $panel->authenticatedTenantRoutes(static function (Panel $panel): void {
             Route::prefix('network-explorer')
                 ->middleware('auth:'.$panel->getAuthGuard())
                 ->name('network-explorer.')
@@ -116,7 +133,7 @@ final class NetworkExplorerPlugin implements Plugin
                     Route::get('clusters/{cluster}', [GraphController::class, 'cluster'])->name('clusters.show');
                     Route::get('networks/{network}', [GraphController::class, 'network'])->name('networks.show');
                     Route::get('entities/{entity}/attributes', [GraphController::class, 'entityAttributes'])->name('entities.attributes');
-                    Route::get('search', [GraphController::class, 'search'])->name('search');
+                    Route::get('search', [GraphController::class, 'search'])->middleware('throttle:60,1')->name('search');
                     Route::get('follows/overview', [GraphController::class, 'followOverview'])->name('follows.overview');
                     Route::get('follows/people/{person}/ego', [GraphController::class, 'followEgo'])->name('follows.ego');
                     Route::get('shared/overview', [GraphController::class, 'sharedOverview'])->name('shared.overview');
@@ -128,6 +145,36 @@ final class NetworkExplorerPlugin implements Plugin
     public function boot(Panel $panel): void
     {
         // Intentionally empty: all registration happens in register().
+    }
+
+    /**
+     * The quick look page: pick a node and see its nearest relationships.
+     */
+    public function quickLookPage(bool $enabled = true): static
+    {
+        $this->quickLookPage = $enabled;
+
+        return $this;
+    }
+
+    public function hasQuickLookPage(): bool
+    {
+        return $this->quickLookPage;
+    }
+
+    /**
+     * The activity insights page. It only shows when an activity is registered.
+     */
+    public function activityInsights(bool $enabled = true): static
+    {
+        $this->activityInsights = $enabled;
+
+        return $this;
+    }
+
+    public function hasActivityInsights(): bool
+    {
+        return $this->activityInsights;
     }
 
     public function clientView(bool $enabled = true): static

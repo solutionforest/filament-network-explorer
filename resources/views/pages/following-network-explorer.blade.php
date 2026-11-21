@@ -1,3 +1,3 @@
 <x-filament-panels::page>
-    @livewire($this->getGraphWidget())
+    @livewire($this->getGraphWidget(), ['focus' => $this->focus])
 </x-filament-panels::page>

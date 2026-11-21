@@ -137,6 +137,10 @@ does not:
 
 - Four ready-made pages: relationship map, referral explorer, following
   explorer and co-play explorer.
+- **Quick look**: a dialog, a widget and a page that show one person's nearest
+  relationships and numbers, with a link to the full picture.
+- **Activity insights**: count any activity per year, for example how many
+  rewards were redeemed each year, overall or for one person.
 - Works with **several panels**: for example a full admin panel plus a
   read-only client panel, each with its own settings.
 - **Client view**: hides ids, fingerprints and shared details, and client search
@@ -145,6 +149,8 @@ does not:
   small screens, and buttons are large enough to tap.
 - Follows Filament's **dark mode**, and respects the "reduce motion" setting.
 - **Laravel Octane ready**: nothing is stored between requests.
+- **Multi-tenant panels**: data endpoints sit inside the tenant URL, and caches
+  are kept apart per panel and per tenant.
 - **Bounded ego networks**: opening a person with a million followers returns a
   small sample plus explicit "+N more" counts, never the whole graph.
 - **Bounded co-play pairs**: a large match is capped at a documented number of
@@ -239,6 +245,12 @@ settings.
 | `sharedAttributeThreshold(2)` | How many shared details make a link. |
 | `maxNodesPerView(5000)` | The most dots shown in one picture. |
 | `graphs(['referrals'])` | Show only the named graphs in this panel. |
+| `quickLookPage(false)` | Hide the quick look page. |
+| `activityInsights(false)` | Hide the activity insights page. It only shows when an activity is registered. |
+
+A data endpoint only answers when its page is switched on in that panel, and
+the optional permission (`authorization.ability`) applies to the pages as well
+as to the data endpoints.
 
 For app-wide defaults, publish the config file:
 
@@ -251,6 +263,93 @@ link and warning/critical limits, the dot limit, the cache store, time and key
 prefix, client privacy, an optional permission (Gate ability) for the data
 endpoints, the following explorer's ego hops and sampling, and the demo dataset
 path.
+
+## Quick look and activity insights
+
+### Quick look
+
+A quick look is a small summary of one person (or device, or player): their
+key numbers, who they are linked to, and their activity per year. It reads
+only the summary tables, so it is a few small, indexed lookups.
+
+![Quick look dialog with partners and yearly reward redemptions](docs/screenshots/quick-look-dialog-admin.png)
+
+Add it to any Filament table as a row action. The row's key is used as the id:
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Actions\QuickLookAction;
+
+public static function table(Table $table): Table
+{
+    return $table->recordActions([
+        QuickLookAction::make()->graph('referrals'),
+    ]);
+}
+```
+
+Use another column as the id with `->node(fn (User $record) => $record->uuid)`.
+
+The dialog's **Open full view** button opens the matching explorer page on
+that person's network, ego view or group (it adds `?focus=` to the page URL).
+
+To pick someone from a dashboard, add the widget. It lists the busiest people
+first and can search by id:
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Widgets\QuickLookWidget;
+
+QuickLookWidget::make(['graph' => 'follows']);
+```
+
+The **Quick look** page shows one widget for each explorer that is switched on
+in the panel.
+
+From code:
+
+```php
+$look = NetworkGraph::quickLook('referrals', '42');
+
+$look->stats;                      // ['Depth' => 1, 'Direct referrals' => 3, ...]
+$look->relationsOfType('child');   // nearest people they referred
+$look->activity[0]->items;         // their activity per year
+```
+
+In a client panel the widget passes encrypted handles, and the dialog shows
+tokens instead of ids.
+
+### Activity insights
+
+![Activity insights page with yearly reward redemptions](docs/screenshots/activity-insights-admin.png)
+
+Register an activity table: who did it (`actor`), to what (`item`), and when.
+Here is reward redemption:
+
+```php
+NetworkGraph::activity('reward-redemptions')
+    ->label('Reward redemptions')
+    ->table('reward_redemptions')   // or ->model(RewardRedemption::class)
+    ->actor('user_id')
+    ->item('reward_id')
+    ->occurredAt('redeemed_at')
+    ->quantity('quantity')          // optional: sum units instead of rows
+    ->labels('rewards', 'id', 'name')
+    ->showOn('referrals');          // also show it in the quick look of these graphs
+```
+
+This gives you:
+
+- the **Activity insights** page: a stacked bar chart per year, a table of
+  the top items per year, and a box to look up one person's yearly numbers
+  (admin panels only);
+- the `ActivityTrendWidget` chart for dashboards:
+  `ActivityTrendWidget::make(['activity' => 'reward-redemptions', 'years' => 5])`;
+- `NetworkGraph::activityReport('reward-redemptions', years: 5, actor: '42')` in code.
+
+Each year is one range query (`redeemed_at >= 1 Jan AND < next 1 Jan`) grouped
+by item. That works the same on SQLite, MySQL and Postgres and can use an
+index, and reports are cached for `cacheTtl`. For big tables, add an
+`(user_id, redeemed_at)` index for per-person lookups and a `(redeemed_at)`
+index for the yearly totals.
 
 ## Graph library API
 
