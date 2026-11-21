@@ -1,0 +1,226 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer\Graph;
+
+use Closure;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Events\Dispatcher;
+use InvalidArgumentException;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
+use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
+use SolutionForest\FilamentNetworkExplorer\Sources\NullGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSource;
+
+/**
+ * Registry and driver manager for named graphs.
+ *
+ * The manager is the single source of truth for graph definitions. It follows
+ * Laravel's manager pattern: definitions are registered once (usually in a
+ * service provider) and resolved by name at runtime.
+ */
+final class GraphManager
+{
+    /** @var array<string, GraphDefinition> */
+    private array $graphs = [];
+
+    /** @var array<string, GraphSource> */
+    private array $sources = [];
+
+    /** @var array<string, Closure(GraphDefinition): GraphSource> */
+    private array $extensions = [];
+
+    public function __construct(private readonly Container $container) {}
+
+    public function tree(string $name): TreeGraphBuilder
+    {
+        return new TreeGraphBuilder($this, $this->create($name, GraphKind::Tree));
+    }
+
+    public function directed(string $name): DirectedGraphBuilder
+    {
+        return new DirectedGraphBuilder($this, $this->create($name, GraphKind::Directed));
+    }
+
+    public function shared(string $name): SharedGraphBuilder
+    {
+        return new SharedGraphBuilder($this, $this->create($name, GraphKind::Shared));
+    }
+
+    /**
+     * Register a graph kind supplied by the application.
+     */
+    public function define(string $kind, string $name): CustomGraphBuilder
+    {
+        if (trim($kind) === '') {
+            throw new InvalidArgumentException('Graph kind must not be empty.');
+        }
+
+        return new CustomGraphBuilder($this, $this->create($name, $kind));
+    }
+
+    /**
+     * Bind a source factory for a custom (or built-in) kind.
+     *
+     * @param  Closure(GraphDefinition): GraphSource  $factory
+     */
+    public function extend(string $kind, Closure $factory): void
+    {
+        $this->extensions[$kind] = $factory;
+    }
+
+    /**
+     * Bind a source for one named graph. This wins over the kind extension.
+     */
+    public function registerSource(string $graph, GraphSource $source): void
+    {
+        $this->get($graph);
+
+        $this->sources[$graph] = $source;
+    }
+
+    public function register(GraphDefinition $definition): void
+    {
+        $this->graphs[$definition->name] = $definition;
+    }
+
+    public function has(string $name): bool
+    {
+        return isset($this->graphs[$name]);
+    }
+
+    public function get(string $name): GraphDefinition
+    {
+        if (! isset($this->graphs[$name])) {
+            throw new InvalidArgumentException("Graph [{$name}] is not registered.");
+        }
+
+        return $this->graphs[$name];
+    }
+
+    /**
+     * @return list<GraphDefinition>
+     */
+    public function all(): array
+    {
+        return array_values($this->graphs);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        return array_keys($this->graphs);
+    }
+
+    /**
+     * The payload cache bound for this application.
+     */
+    public function cache(): GraphCache
+    {
+        return $this->container->make(GraphCache::class);
+    }
+
+    public function source(string $graph): GraphSource
+    {
+        if (isset($this->sources[$graph])) {
+            return $this->sources[$graph];
+        }
+
+        $definition = $this->get($graph);
+        $kind = $definition->kindName();
+        $factory = $this->extensions[$kind] ?? null;
+
+        if ($factory instanceof Closure) {
+            $source = $factory($definition);
+            $this->sources[$graph] = $source;
+
+            return $source;
+        }
+
+        if ($definition->stringOption('read_model') !== null) {
+            return $this->container->make(ReadModelGraphSource::class);
+        }
+
+        return new NullGraphSource($this->revisions());
+    }
+
+    /**
+     * Cheap dataset marker for one graph.
+     */
+    public function revision(string $graph): string
+    {
+        return $this->source($graph)->revision($this->get($graph));
+    }
+
+    /**
+     * Combined marker used by endpoints that read more than one graph.
+     */
+    public function revisionFor(string ...$graphs): string
+    {
+        $parts = [];
+
+        foreach ($graphs as $graph) {
+            $parts[] = $graph.':'.$this->revision($graph);
+        }
+
+        return md5(implode('|', $parts));
+    }
+
+    /**
+     * Rebuild one graph, invalidate its cache and announce the result.
+     */
+    public function rebuild(string $graph): GraphRebuildResult
+    {
+        $definition = $this->get($graph);
+        $started = hrtime(true);
+        $result = $this->source($graph)->rebuild($definition);
+
+        $this->revisions()->bump($graph);
+        $this->revisions()->bump();
+        $this->cache()->forgetGraph($graph);
+
+        $result = $result->with(
+            revision: $this->revision($graph),
+            durationMs: (hrtime(true) - $started) / 1_000_000,
+        );
+
+        $this->events()->dispatch(new GraphRebuilt(
+            graph: $graph,
+            kind: $definition->kindName(),
+            revision: $result->revision,
+            nodes: $result->nodes,
+            edges: $result->edges,
+            durationMs: $result->durationMs,
+        ));
+
+        return $result;
+    }
+
+    private function revisions(): GraphRevision
+    {
+        return $this->container->make(GraphRevision::class);
+    }
+
+    private function events(): Dispatcher
+    {
+        return $this->container->make(Dispatcher::class);
+    }
+
+    private function create(string $name, GraphKind|string $kind): GraphDefinition
+    {
+        if (trim($name) === '') {
+            throw new InvalidArgumentException('Graph name must not be empty.');
+        }
+
+        $definition = new GraphDefinition(name: $name, kind: $kind);
+        $this->register($definition);
+
+        return $definition;
+    }
+}

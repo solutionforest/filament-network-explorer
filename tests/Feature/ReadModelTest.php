@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
 
@@ -40,18 +41,20 @@ it('stores and retrieves graph payloads through the cache contract', function ()
     $cache = app(GraphCache::class);
     $payload = new GraphPayload('rev-1', '"rev-1"', ['nodes' => []]);
 
-    expect($cache->get('missing'))->toBeNull();
+    $key = GraphCacheKey::for('demo', 'graph', 'rev-1');
 
-    $cache->put('graph', $payload);
+    expect($cache->get($key))->toBeNull();
 
-    $cached = $cache->get('graph');
+    $cache->put($key, $payload);
+
+    $cached = $cache->get($key);
 
     expect($cached)->toBeInstanceOf(GraphPayload::class)
         ->and($cached?->revision)->toBe('rev-1')
         ->and($cached?->etag)->toBe('"rev-1"')
         ->and($cached?->data)->toBe(['nodes' => []]);
 
-    $cache->forget('graph');
+    $cache->forget($key);
 
-    expect($cache->get('graph'))->toBeNull();
+    expect($cache->get($key))->toBeNull();
 });

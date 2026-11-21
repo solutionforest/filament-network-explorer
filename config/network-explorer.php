@@ -31,6 +31,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Graphs
+    |--------------------------------------------------------------------------
+    |
+    | Graphs registered in a service provider are addressed by name. The two
+    | bundled names map to the existing pages: `referrals` (tree) and
+    | `shared-attributes` (shared). A panel can restrict the list with
+    | `->graphs([...])`.
+    |
+    */
+    'graphs' => [
+        'referrals',
+        'shared-attributes',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Read model tables
     |--------------------------------------------------------------------------
     |

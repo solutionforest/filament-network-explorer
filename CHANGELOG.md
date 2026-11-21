@@ -2,6 +2,28 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.6.0 - 2026-11-21
+
+### Added
+
+- Public graph library API: `NetworkGraph` facade over `GraphManager`, with
+  fluent `tree()`, `directed()` and `shared()` builders. Graphs are registered
+  once by name and can be restricted per panel with `->graphs([...])`.
+- `Contracts\GraphSource`, `Contracts\GraphRevision` and an updated
+  `Contracts\GraphCache`. Cache keys now carry the panel, tenant, graph and
+  revision; stores that support tags get one tag per graph.
+- `network-graph:rebuild` command, `Jobs\RebuildGraph` queued job and
+  `Events\GraphRebuilt` event. A rebuild bumps the graph revision, clears its
+  cache and can run in the foreground with `--sync`.
+- `docs/guide/` with architecture, graph kinds, naming, PHPStan, testing and
+  performance rules, plus arch tests that keep the core Filament-free.
+
+### Changed
+
+- The JSON payload layer no longer imports Filament; the panel controller builds
+  the scope and passes it in.
+- Revision markers are tracked per graph, with a global marker for importers.
+
 ## 0.5.1 - 2026-11-21
 
 ### Fixed

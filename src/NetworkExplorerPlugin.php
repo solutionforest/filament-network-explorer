@@ -46,6 +46,9 @@ final class NetworkExplorerPlugin implements Plugin
 
     private ?int $maxNodesPerView = null;
 
+    /** @var list<string>|null */
+    private ?array $graphs = null;
+
     public function __construct(private readonly NetworkExplorerConfig $config) {}
 
     public static function make(?NetworkExplorerConfig $config = null): static
@@ -166,6 +169,30 @@ final class NetworkExplorerPlugin implements Plugin
         return $this;
     }
 
+    /**
+     * Restrict this panel to the named graphs.
+     *
+     * The bundled names are `referrals` (tree) and `shared-attributes`
+     * (shared). Other names are accepted for forward compatibility; the
+     * bundled pages ignore them until a custom page is registered.
+     *
+     * @param  list<string>  $graphs
+     */
+    public function graphs(array $graphs): static
+    {
+        $this->graphs = $graphs;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getGraphs(): array
+    {
+        return $this->graphs ?? $this->config->graphs();
+    }
+
     public function isClientView(): bool
     {
         return $this->clientView ?? $this->config->clientView();
@@ -173,12 +200,28 @@ final class NetworkExplorerPlugin implements Plugin
 
     public function hasEntityMap(): bool
     {
-        return $this->entityMap ?? $this->config->entityMapEnabled();
+        if ($this->entityMap !== null) {
+            return $this->entityMap;
+        }
+
+        if ($this->graphs !== null) {
+            return in_array('shared-attributes', $this->graphs, true);
+        }
+
+        return $this->config->entityMapEnabled();
     }
 
     public function hasReferralExplorer(): bool
     {
-        return $this->referralExplorer ?? $this->config->referralExplorerEnabled();
+        if ($this->referralExplorer !== null) {
+            return $this->referralExplorer;
+        }
+
+        if ($this->graphs !== null) {
+            return in_array('referrals', $this->graphs, true);
+        }
+
+        return $this->config->referralExplorerEnabled();
     }
 
     public function getNavigationGroup(): string|UnitEnum|null

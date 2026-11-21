@@ -7,12 +7,12 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityLink;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
-use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -166,7 +166,8 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $tables = $this->config->tables();
 
-        return $this->revision->forTables(
+        return $this->revision->forGraph(
+            'shared-attributes',
             $tables->entityClusters,
             $tables->entityClusterMembers,
             $tables->entityLinks,

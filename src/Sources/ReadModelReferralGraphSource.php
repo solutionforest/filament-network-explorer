@@ -6,13 +6,13 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralEdge;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
-use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -170,7 +170,8 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $tables = $this->config->tables();
 
-        return $this->revision->forTables(
+        return $this->revision->forGraph(
+            'referrals',
             $tables->referralStats,
             $tables->referralClosure,
             $tables->entityLinks,

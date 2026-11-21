@@ -26,6 +26,28 @@ final readonly class NetworkExplorerConfig
         return $this->viewEnabled('referral_explorer');
     }
 
+    /**
+     * @return list<string>
+     */
+    public function graphs(): array
+    {
+        $graphs = $this->value('graphs', ['referrals', 'shared-attributes']);
+
+        if (! is_array($graphs)) {
+            return ['referrals', 'shared-attributes'];
+        }
+
+        $names = [];
+
+        foreach ($graphs as $graph) {
+            if (is_string($graph) && $graph !== '') {
+                $names[] = $graph;
+            }
+        }
+
+        return $names;
+    }
+
     public function sharedAttributeThreshold(): int
     {
         return $this->toInt($this->value('shared_attribute_threshold', 2), 2);

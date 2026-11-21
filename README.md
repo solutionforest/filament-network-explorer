@@ -208,6 +208,7 @@ settings.
 | `cacheTtl(300)` | How long answers are cached, in seconds. |
 | `sharedAttributeThreshold(2)` | How many shared details make a link. |
 | `maxNodesPerView(5000)` | The most dots shown in one picture. |
+| `graphs(['referrals'])` | Show only the named graphs in this panel. |
 
 For app-wide defaults, publish the config file:
 
@@ -219,6 +220,51 @@ php artisan vendor:publish --tag=filament-network-explorer-config
 link and warning/critical limits, the dot limit, the cache store, time and key
 prefix, client privacy, an optional permission (Gate ability) for the data
 endpoints, and the demo dataset path.
+
+## Graph library API
+
+The two explorers are two shapes of one idea: a **relationship graph**. You
+describe a graph once in a service provider, and the package handles caching,
+rebuilding and serving it.
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
+
+// Who invited whom (one parent per person).
+NetworkGraph::tree('referrals')
+    ->model(User::class)
+    ->parentKey('referred_by_id');
+
+// Who follows whom (direction matters, cycles are allowed).
+NetworkGraph::directed('follows')
+    ->pivot('follows', from: 'follower_id', to: 'followee_id');
+
+// Who shares what (players sharing matches, devices sharing accounts).
+NetworkGraph::shared('co-play')
+    ->pivot('match_players', node: 'user_id', via: 'match_id')
+    ->minShared(2);
+```
+
+Pick the graphs a panel shows by name:
+
+```php
+NetworkExplorerPlugin::make()->graphs(['referrals', 'follows']);
+```
+
+Rebuild one graph, or every graph, from the CLI:
+
+```bash
+php artisan network-graph:rebuild referrals --sync
+php artisan network-graph:rebuild
+```
+
+A rebuild bumps the graph revision, clears that graph's cache and fires
+`Events\GraphRebuilt`. The queued `Jobs\RebuildGraph` job does the same work
+in the background.
+
+The core is Filament-free: definitions, sources, cache, jobs and JSON work in
+any Laravel app. See [docs/guide](docs/guide/README.md) for architecture, naming,
+PHPStan, testing and performance rules.
 
 ## Use your own data
 
@@ -243,7 +289,9 @@ The plugin does not expect any particular database design. Pick one of these:
 | `Contracts\EntityGraphSource` | Groups, items, their details and links | `Sources\ReadModelEntityGraphSource` |
 | `Contracts\ReferralGraphSource` | Referral networks, people, invite links, top lists | `Sources\ReadModelReferralGraphSource` |
 | `Contracts\GraphSearch` | Search and single-item lookup | `Sources\ReadModelGraphSearch` |
+| `Contracts\GraphSource` | Read model and rebuild for one graph | `Sources\ReadModelGraphSource` |
 | `Contracts\GraphCache` | Caching answers | `Support\CacheGraphCache` |
+| `Contracts\GraphRevision` | Per-graph revision markers | `Support\GraphRevision` |
 
 If the tables don't exist yet, the default sources return empty pictures
 instead of errors.
@@ -260,9 +308,9 @@ instead of errors.
 | `referral_closure` | Who is above whom in each referral tree, and how many steps apart. |
 
 After your job writes new data, call
-`app(\SolutionForest\FilamentNetworkExplorer\Support\GraphRevision::class)->bump()` so
-cached answers refresh straight away. Otherwise they refresh when the cache
-time runs out.
+`app(\SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision::class)->bump()` so
+cached answers refresh straight away. To invalidate one graph only, pass its
+name: `->bump('referrals')`.
 
 ### Things to know
 

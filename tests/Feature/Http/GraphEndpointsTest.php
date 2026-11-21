@@ -6,6 +6,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
 use SolutionForest\FilamentNetworkExplorer\Tests\Fixtures\User;
@@ -252,21 +253,31 @@ final class RecordingGraphCache implements GraphCache
     /** @var list<string> */
     public array $keys = [];
 
-    public function get(string $key): ?GraphPayload
+    public function get(GraphCacheKey $key): ?GraphPayload
     {
-        $this->keys[] = $key;
+        $this->keys[] = $key->toString();
 
         return null;
     }
 
-    public function put(string $key, GraphPayload $payload, DateTimeInterface|int|null $ttl = null): void
+    public function put(GraphCacheKey $key, GraphPayload $payload, DateTimeInterface|int|null $ttl = null): void
     {
-        $this->keys[] = $key;
+        $this->keys[] = $key->toString();
     }
 
-    public function forget(string $key): void
+    public function forget(GraphCacheKey $key): void
     {
-        $this->keys[] = $key;
+        $this->keys[] = $key->toString();
+    }
+
+    public function forgetGraph(string $graph): void
+    {
+        $this->keys[] = 'forget-graph:'.$graph;
+    }
+
+    public function supportsTags(): bool
+    {
+        return false;
     }
 }
 
@@ -278,8 +289,8 @@ it('keys the payload cache by panel and mode', function (): void {
     $this->getJson('/client/network-explorer/overview')->assertOk();
 
     expect($cache->keys)->toContain(
-        ...array_filter($cache->keys, fn (string $key): bool => str_starts_with($key, 'network-explorer:admin:none:admin:overview:')),
+        ...array_filter($cache->keys, fn (string $key): bool => str_starts_with($key, 'admin:none:overview:overview:')),
     )->and($cache->keys)->toContain(
-        ...array_filter($cache->keys, fn (string $key): bool => str_starts_with($key, 'network-explorer:client:none:client:overview:')),
+        ...array_filter($cache->keys, fn (string $key): bool => str_starts_with($key, 'client:none:overview:overview:')),
     );
 });
