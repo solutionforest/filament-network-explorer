@@ -22,7 +22,7 @@ final class AdminPanelProvider extends PanelProvider
             ->brandName('Network Explorer Demo')
             ->plugin(
                 NetworkExplorerPlugin::make()
-                    ->graphs(['referrals', 'shared-attributes', 'follows'])
+                    ->graphs(['referrals', 'shared-attributes', 'follows', 'co-play'])
                     ->navigationGroup('Fraud')
                     ->navigationSort(10),
             );

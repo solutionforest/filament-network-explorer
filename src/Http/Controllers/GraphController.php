@@ -216,6 +216,63 @@ final class GraphController
         return $this->respond($request, $payload);
     }
 
+    public function sharedOverview(Request $request): Response
+    {
+        $this->authorizeRequest();
+
+        $graph = $this->config->sharedGraph();
+
+        if (! $this->graphs->has($graph)) {
+            abort(404);
+        }
+
+        $payload = $this->resolve(
+            $this->cacheKey($graph, 'shared-overview', $this->graphs->revision($graph)),
+            fn (): GraphPayload => $this->payloads->sharedOverview($this->scope(), $this->redact()),
+        );
+
+        if (! $payload instanceof GraphPayload) {
+            abort(404);
+        }
+
+        return $this->respond($request, $payload);
+    }
+
+    public function sharedGroup(Request $request, string $group): Response
+    {
+        $this->authorizeRequest();
+
+        $graph = $this->config->sharedGraph();
+
+        if (! $this->graphs->has($graph)) {
+            abort(404);
+        }
+
+        $redact = $this->redact();
+        $groupId = $group;
+
+        if ($redact) {
+            $resolved = $this->codec->resolve($group);
+
+            if ($resolved === null) {
+                abort(404);
+            }
+
+            $groupId = $resolved;
+        }
+
+        $payload = $this->resolve(
+            $this->cacheKey($graph, 'shared-group:'.$groupId, $this->graphs->revision($graph)),
+            fn (): ?GraphPayload => $this->payloads->sharedGroup($groupId, $this->scope(), $redact),
+        );
+
+        if (! $payload instanceof GraphPayload) {
+            abort(404);
+        }
+
+        return $this->respond($request, $payload);
+    }
+
     /**
      * @param  Closure(): ?GraphPayload  $build
      */

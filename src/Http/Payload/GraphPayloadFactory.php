@@ -9,6 +9,7 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphInsightSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\SharedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
 use SolutionForest\FilamentNetworkExplorer\Data\EgoNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
@@ -22,6 +23,9 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
+use SolutionForest\FilamentNetworkExplorer\Data\SharedGroup;
+use SolutionForest\FilamentNetworkExplorer\Data\SharedInsights;
+use SolutionForest\FilamentNetworkExplorer\Data\SharedNode;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
@@ -50,6 +54,7 @@ final class GraphPayloadFactory
             $this->entities->revision(),
             $this->referrals()->revision(),
             $this->followRevision(),
+            $this->sharedRevision(),
             $this->search->revision(),
         ]));
     }
@@ -270,6 +275,88 @@ final class GraphPayloadFactory
                 'truncated' => $ego->truncated,
                 'omitted_nodes' => $ego->omittedNodes,
                 'omitted_edges' => $ego->omittedEdges,
+            ],
+        ];
+
+        return $this->payload($data);
+    }
+
+    public function sharedOverview(GraphScope $scope, bool $redact): GraphPayload
+    {
+        $source = $this->shared();
+        $groups = [];
+
+        foreach ($source->groups($scope) as $group) {
+            $groups[] = $this->sharedGroupSummary($group, $redact);
+        }
+
+        $insights = $source->insights();
+
+        $data = [
+            'mode' => $redact ? 'client' : 'admin',
+            'redact_identifiers' => $redact,
+            'shared' => [
+                'graph' => $this->config->sharedGraph(),
+                'groups' => $groups,
+                'insights' => $this->sharedInsights($insights, $redact),
+                'totals' => [
+                    'nodes' => $insights->totalNodes,
+                    'pairs' => $insights->totalPairs,
+                    'groups' => $insights->totalGroups > 0 ? $insights->totalGroups : count($groups),
+                    'min_shared' => $insights->minShared,
+                    'window_days' => $insights->windowDays,
+                ],
+            ],
+        ];
+
+        return $this->payload($data);
+    }
+
+    public function sharedGroup(string $groupId, GraphScope $scope, bool $redact): ?GraphPayload
+    {
+        $group = $this->shared()->group($groupId, $scope);
+
+        if (! $group instanceof SharedGroup) {
+            return null;
+        }
+
+        $indexes = [];
+        $nodes = [];
+
+        foreach ($group->members as $index => $node) {
+            $indexes[$node->id] = $index;
+            $nodes[] = $this->sharedNode($node, $redact);
+        }
+
+        $edges = [];
+
+        foreach ($group->edges as $edge) {
+            $from = $indexes[$edge->a] ?? null;
+            $to = $indexes[$edge->b] ?? null;
+
+            if ($from === null || $to === null) {
+                continue;
+            }
+
+            $edges[] = [$from, $to, $edge->weight];
+        }
+
+        $data = [
+            'mode' => $redact ? 'client' : 'admin',
+            'redact_identifiers' => $redact,
+            'group' => [
+                'id' => $redact ? $this->codec->handle($group->id) : $group->id,
+                'size' => $group->size,
+                'edge_count' => $group->edgeCount,
+                'density' => $group->density(),
+                'average_weight' => $group->averageWeight(),
+                'total_weight' => $group->totalWeight,
+                'max_weight' => $group->maxWeight,
+                'truncated' => count($nodes) < $group->size || count($edges) < $group->edgeCount,
+                'omitted_nodes' => max(0, $group->size - count($nodes)),
+                'omitted_edges' => max(0, $group->edgeCount - count($edges)),
+                'nodes' => $nodes,
+                'edges' => $edges,
             ],
         ];
 
@@ -658,6 +745,163 @@ final class GraphPayloadFactory
      * A display-only identifier: a keyed HMAC in client mode.
      */
     private function followDisplayId(string $id, bool $redact): string
+    {
+        return $redact ? $this->codec->redact($id) : $id;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function sharedGroupSummary(SharedGroup $group, bool $redact): array
+    {
+        $members = [];
+
+        foreach ($group->members as $member) {
+            $members[] = $this->sharedNode($member, $redact);
+        }
+
+        $data = [
+            'id' => $redact ? $this->codec->handle($group->id) : $group->id,
+            'size' => $group->size,
+            'edges' => $group->edgeCount,
+            'density' => $group->density(),
+            'average_weight' => $group->averageWeight(),
+            'total_weight' => $group->totalWeight,
+            'max_weight' => $group->maxWeight,
+            'members' => $members,
+        ];
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function sharedNode(SharedNode $node, bool $redact): array
+    {
+        $data = [
+            'id' => $this->sharedDisplayId($node->id, $redact),
+        ];
+
+        if ($node->sharedCount > 0) {
+            $data['shared'] = $node->sharedCount;
+        }
+
+        if ($node->partnerCount > 0) {
+            $data['partners'] = $node->partnerCount;
+        }
+
+        if ($node->repeatPartnerCount > 0) {
+            $data['repeats'] = $node->repeatPartnerCount;
+        }
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function sharedInsights(SharedInsights $insights, bool $redact): array
+    {
+        $squads = [];
+
+        foreach ($insights->regularSquads as $squad) {
+            $members = [];
+
+            foreach ($squad['members'] as $member) {
+                $members[] = $this->sharedDisplayId($member, $redact);
+            }
+
+            $squads[] = [
+                'id' => $this->sharedGroupDisplayId($squad['id'], $redact),
+                'size' => $squad['size'],
+                'density' => $squad['density'],
+                'average_weight' => $squad['average_weight'],
+                'members' => $members,
+            ];
+        }
+
+        $pairs = [];
+
+        foreach ($insights->suspiciousPairs as $pair) {
+            $pairs[] = [
+                'a' => $this->sharedDisplayId($pair['a'], $redact),
+                'b' => $this->sharedDisplayId($pair['b'], $redact),
+                'weight' => $pair['weight'],
+                'partners_a' => $pair['partners_a'],
+                'partners_b' => $pair['partners_b'],
+            ];
+        }
+
+        $solo = [];
+
+        foreach ($insights->soloAccounts as $account) {
+            $solo[] = [
+                'id' => $this->sharedDisplayId($account['id'], $redact),
+                'partner' => $this->sharedDisplayId($account['partner'], $redact),
+                'shared' => $account['shared'],
+            ];
+        }
+
+        $data = [
+            'regular_squads' => $squads,
+            'suspicious_pairs' => $pairs,
+            'solo_accounts' => $solo,
+            'totals' => [
+                'nodes' => $insights->totalNodes,
+                'pairs' => $insights->totalPairs,
+                'groups' => $insights->totalGroups,
+                'min_shared' => $insights->minShared,
+                'window_days' => $insights->windowDays,
+            ],
+            'computed_at' => $insights->computedAt,
+        ];
+
+        if ($insights->deviceOverlap !== null) {
+            $sample = [];
+
+            foreach ($insights->deviceOverlap['sample'] as $id) {
+                $sample[] = $this->sharedDisplayId($id, $redact);
+            }
+
+            $data['device_overlap'] = [
+                'count' => $insights->deviceOverlap['count'],
+                'rate' => $insights->deviceOverlap['rate'],
+                'sample' => $sample,
+            ];
+        }
+
+        if ($insights->overlapGraph !== null) {
+            $data['overlap_graph'] = $insights->overlapGraph;
+        }
+
+        return $data;
+    }
+
+    private function sharedRevision(): string
+    {
+        $name = $this->config->sharedGraph();
+
+        return $this->graphs->has($name) ? $this->graphs->revision($name) : 'none';
+    }
+
+    private function shared(): SharedGraphSource
+    {
+        return $this->graphs->sharedSource();
+    }
+
+    /**
+     * A routable group identifier: an encrypted handle in client mode.
+     */
+    private function sharedGroupDisplayId(string $id, bool $redact): string
+    {
+        return $redact ? $this->codec->handle($id) : $id;
+    }
+
+    /**
+     * A display-only person identifier: a keyed HMAC in client mode.
+     */
+    private function sharedDisplayId(string $id, bool $redact): string
     {
         return $redact ? $this->codec->redact($id) : $id;
     }

@@ -17,5 +17,15 @@ final class GraphRegistrationProvider extends ServiceProvider
         NetworkGraph::directed('follows')
             ->pivot('follows', from: 'follower_id', to: 'followee_id')
             ->occurredKey('created_at');
+
+        NetworkGraph::shared('co-play')
+            ->pivot('match_players', node: 'user_id', via: 'match_id')
+            ->minShared(2)
+            ->occurredKey('created_at')
+            ->overlapGraph('shared-devices');
+
+        NetworkGraph::shared('shared-devices')
+            ->pivot('user_devices', node: 'user_id', via: 'device_id')
+            ->minShared(1);
     }
 }

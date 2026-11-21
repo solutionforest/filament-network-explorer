@@ -3,7 +3,7 @@
 A Filament plugin that shows **how things in your data are connected**, as an
 interactive 3D picture.
 
-It gives you three pages:
+It gives you four pages:
 
 - **Relationship map**: groups of *items* that share the same *details*. For
   example, phones that share user accounts, orders that share an address, or
@@ -15,6 +15,10 @@ It gives you three pages:
 - **Following explorer**: *who follows whom*. It starts with a community
   overview, then opens a bounded two-hop network around one person. Arrows
   point from follower to followee, and mutual follows are highlighted.
+- **Co-play explorer**: *who plays with whom*. Players are linked by the
+  matches they played together, weighted by how often. It shows regular squads,
+  pairs that are always together, accounts that only ever play with one other
+  account, and players who also share a device.
 
 You can use it for fraud checks, abuse reviews, community analysis, or any
 data that has "shared" or "invited by" links.
@@ -37,9 +41,13 @@ data that has "shared" or "invited by" links.
 | --- | --- |
 | ![Following overview: communities, most followed, fastest growing, spam-like accounts and follow rings](docs/screenshots/follow-overview-admin.png) | ![Two-hop ego network with arrows from follower to followee and green mutual edges](docs/screenshots/follow-ego-admin.png) |
 
-| Client view: relationship map | Client view: referral network | Client view: following insights |
-| --- | --- | --- |
-| ![Client view of the relationship map with ids hidden](docs/screenshots/entity-map-client.png) | ![Client view of a referral network with ids hidden](docs/screenshots/referral-graph-client.png) | ![Client view of the following overview with ids hidden](docs/screenshots/follow-overview-client.png) |
+| Co-play groups and insights | One co-play group |
+| --- | --- |
+| ![Co-play overview: regular squads, always-together pairs, single-partner accounts and shared-device overlap](docs/screenshots/shared-overview-admin.png) | ![One co-play group with dot size by matches played and line strength by matches together](docs/screenshots/shared-group-admin.png) |
+
+| Client view: relationship map | Client view: referral network | Client view: following insights | Client view: co-play group |
+| --- | --- | --- | --- |
+| ![Client view of the relationship map with ids hidden](docs/screenshots/entity-map-client.png) | ![Client view of a referral network with ids hidden](docs/screenshots/referral-graph-client.png) | ![Client view of the following overview with ids hidden](docs/screenshots/follow-overview-client.png) | ![Client view of a co-play group with ids hidden](docs/screenshots/shared-group-client.png) |
 
 **How to read the pictures**
 
@@ -54,6 +62,10 @@ data that has "shared" or "invited by" links.
   means mutual follows, and **red** means the person follows many accounts that
   do not follow back. Green lines are mutual; grey arrows point from follower
   to followee.
+- In the co-play explorer, **dot size** is the number of matches a player
+  played, **green** marks players who keep meeting the same partners, **red**
+  marks accounts that only ever play with one other account, and **line
+  strength** is how many matches the pair played together.
 - Drag to rotate, scroll or pinch to zoom, hover for a quick summary, and click
   for full details.
 
@@ -123,8 +135,8 @@ does not:
 
 ## Features
 
-- Three ready-made pages: relationship map, referral explorer and following
-  explorer.
+- Four ready-made pages: relationship map, referral explorer, following
+  explorer and co-play explorer.
 - Works with **several panels**: for example a full admin panel plus a
   read-only client panel, each with its own settings.
 - **Client view**: hides ids, fingerprints and shared details, and client search
@@ -135,6 +147,8 @@ does not:
 - **Laravel Octane ready**: nothing is stored between requests.
 - **Bounded ego networks**: opening a person with a million followers returns a
   small sample plus explicit "+N more" counts, never the whole graph.
+- **Bounded co-play pairs**: a large match is capped at a documented number of
+  players before pairs are generated, so a 100-player lobby stays cheap.
 - **Bring your own data**: use the bundled summary tables, or connect your own
   tables by writing a small data source class.
 
@@ -217,6 +231,7 @@ settings.
 | `entityMap(false)` | Hide the relationship map. |
 | `referralExplorer(false)` | Hide the referral explorer. |
 | `followExplorer(true)` | Show or hide the following explorer. It is also switched on when `graphs()` contains `follows`. |
+| `sharedExplorer(true)` | Show or hide the co-play explorer. It is also switched on when `graphs()` contains the configured shared graph. |
 | `navigationGroup('Fraud')` | Put both pages under a navigation group. |
 | `navigationIcon(...)` | Change the navigation icon. |
 | `navigationSort(10)` | Change the navigation order. |
@@ -280,6 +295,12 @@ panel's graph list (or call `followExplorer()`) to show the page, and point
 `network-explorer.follow_graph` at a different name if yours is not called
 `follows`.
 
+A pivot-backed `shared` graph serves the co-play explorer. Add its name to the
+panel's graph list (or call `sharedExplorer()`), and point
+`network-explorer.shared_graph` at it. The same contract serves the existing
+entity map, so devices sharing accounts and players sharing matches use one
+code path.
+
 A rebuild bumps the graph revision, clears that graph's cache and fires
 `Events\GraphRebuilt`. The queued `Jobs\RebuildGraph` job does the same work
 in the background.
@@ -316,6 +337,7 @@ The plugin does not expect any particular database design. Pick one of these:
 | `Contracts\GraphRevision` | Per-graph revision markers | `Support\GraphRevision` |
 | `Contracts\GraphInsightSource` | Cached overview insights for a graph | Built into model tree graphs |
 | `Contracts\FollowGraphSource` | Communities, a bounded ego network and following insights | `Sources\DirectedGraphSource` |
+| `Contracts\SharedGraphSource` | Groups, bounded members/pairs, co-play insights, overlap lookup | `Sources\PivotSharedGraphSource` |
 
 If the tables don't exist yet, the default sources return empty pictures
 instead of errors.
@@ -420,6 +442,43 @@ the whole payload is capped by `maxNodesPerView`. The response counts what was
 left out (`more_in`, `more_out`, `omitted_nodes`, `omitted_edges`), so the page
 can say "+N more". The full graph is never sent.
 
+### Co-play from a pivot
+
+If matches and their players live in a pivot table, register a `shared` graph
+and rebuild it:
+
+```php
+NetworkGraph::shared('co-play')
+    ->pivot('match_players', node: 'user_id', via: 'match_id')
+    ->minShared(2)
+    ->occurredKey('created_at')
+    ->windowDays(90)
+    ->overlapGraph('shared-devices');
+```
+
+```bash
+php artisan network-graph:rebuild co-play shared-devices --sync
+```
+
+The rebuild streams the pivot ordered by match and player, forms pairs inside
+each match, and aggregates them in SQL. It writes `network_graph_pairs`
+(weighted, pruned below `minShared`), `network_graph_shared_nodes` (matches
+played, distinct partners, repeat partners, group) and
+`network_graph_shared_groups`. The co-play insights live in
+`network_graph_insights` under the `shared` key:
+
+- **regular squads** — dense groups of 3 to `max_squad_size` players;
+- **always together** — pairs with many shared matches and few other partners,
+  a possible win-trading or boosting signal;
+- **only play with one account** — a likely smurf or alt;
+- **also on a shared device** — overlap with the node ids of `overlapGraph()`,
+  checked over the top players by activity.
+
+**Pairs are bounded per match.** At most `shared.max_group_size` players (default
+200) are paired from one match, so the work is at most n(n-1)/2: a 100-player
+lobby is 4,950 pairs, and a larger event is sampled in node-id order. Group
+payloads are capped by `shared.group_members` and `shared.group_edges`.
+
 ### The summary tables
 
 | Table | Holds |
@@ -437,6 +496,9 @@ can say "+N more". The full graph is never sent.
 | `network_graph_edges` | One row per directed edge, with a mutual flag and edge time. |
 | `network_graph_directed_nodes` | Per-person in-degree, out-degree, mutual count and community. |
 | `network_graph_communities` | One summary row per connected community. |
+| `network_graph_pairs` | One weighted, pruned pair row per two nodes in a `shared` graph. |
+| `network_graph_shared_nodes` | Matches played, partners, repeat partners and group id per node. |
+| `network_graph_shared_groups` | One summary row per connected group. |
 
 After your job writes new data, call
 `app(\SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision::class)->bump()` so
@@ -467,13 +529,16 @@ support caching headers (ETag, 304), and return 404 for unknown ids.
 | `search?q=` | Search results. |
 | `follows/overview` | Communities and the following insights. |
 | `follows/people/{person}/ego?hops=2` | A bounded ego network around one person. |
+| `shared/overview` | Co-play group summaries and insights. |
+| `shared/groups/{group}` | One co-play group with bounded players and pairs. |
 
 ## Try the demo
 
 The repository includes a small demo app with an admin panel, a client panel,
-and sample data (36 groups, 12 referral networks, and a 94-person follow graph
-with a creator, mutual groups and promotional accounts). You are signed in
-automatically.
+and sample data (36 groups, 12 referral networks, a 94-person follow graph with a creator,
+mutual groups and promotional accounts, and a co-play dataset with regular
+squads, an always-together pair, a 100-player lobby and a shared-device
+overlap). You are signed in automatically.
 
 ```bash
 composer install

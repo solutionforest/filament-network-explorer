@@ -262,3 +262,41 @@ export function egoRingPoint(index, count, hop, spacing = 34) {
         z: Math.sin(angle) * distance,
     }
 }
+
+
+/**
+ * Radius of a player node in a shared graph: how many things they took part in
+ * grows the dot, and a few distinct partners grow it a little more.
+ */
+export function coPlayRadius(sharedCount, partnerCount = 0) {
+    const shared = Math.max(0, Number(sharedCount) || 0)
+    const partners = Math.max(0, Number(partnerCount) || 0)
+    const radius = 2.4 + Math.sqrt(shared) * 1.1 + Math.sqrt(partners) * 0.6
+
+    return Math.min(radius, 18)
+}
+
+const SHARED_COLOURS = {
+    repeat: '#22c55e',
+    solo: '#ef4444',
+    normal: '#3b82f6',
+}
+
+/**
+ * Player colour: green when they keep meeting the same partners, red when they
+ * only ever play with one other account (a likely smurf/alt), blue otherwise.
+ */
+export function coPlayColor({ partnerCount = 0, repeatPartnerCount = 0 } = {}) {
+    const partners = Math.max(0, Number(partnerCount) || 0)
+    const repeats = Math.max(0, Number(repeatPartnerCount) || 0)
+
+    if (partners === 1) {
+        return SHARED_COLOURS.solo
+    }
+
+    if (repeats > 0) {
+        return SHARED_COLOURS.repeat
+    }
+
+    return SHARED_COLOURS.normal
+}

@@ -30,6 +30,20 @@ pair weights are computed by a rebuild and stored in a read model.
   a per-node fan-out window, never a full traversal.
 - Always cap the ego payload and report what was omitted.
 
+## Shared graphs
+
+- Pair generation is quadratic per shared thing: cap it with
+  `shared.max_group_size` (default 200) and document the cap for your data.
+  A 100-player match is 4,950 pairs; a 10,000-player event must not explode.
+- Stream the pivot ordered by `(via, node)` and aggregate raw pairs in a
+  temporary table, then `GROUP BY` them into weights. Never hold the pair list
+  in PHP.
+- Prune below `minShared` before counting partners or building groups.
+- Compute connected groups with the same chunked union-find used by directed
+  graphs.
+- Cap members and pairs in a group payload (`shared.group_members`,
+  `shared.group_edges`).
+
 ## Aggregate in SQL
 
 - Use `GROUP BY ... ORDER BY ... LIMIT` for leaderboards.

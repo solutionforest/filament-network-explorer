@@ -48,6 +48,9 @@ it('registers a shared graph with a minimum shared count', function (): void {
     $definition = $builder
         ->pivot('match_players', node: 'user_id', via: 'match_id')
         ->minShared(3)
+        ->occurredKey('created_at')
+        ->windowDays(30)
+        ->overlapGraph('shared-devices')
         ->definition();
 
     expect($builder)->toBeInstanceOf(SharedGraphBuilder::class)
@@ -55,7 +58,10 @@ it('registers a shared graph with a minimum shared count', function (): void {
         ->and($definition->pivotTable)->toBe('match_players')
         ->and($definition->nodeKey)->toBe('user_id')
         ->and($definition->viaKey)->toBe('match_id')
-        ->and($definition->minShared)->toBe(3);
+        ->and($definition->minShared)->toBe(3)
+        ->and($definition->stringOption('occurred_key'))->toBe('created_at')
+        ->and($definition->option('window_days'))->toBe(30)
+        ->and($definition->stringOption('overlap_graph'))->toBe('shared-devices');
 });
 
 it('rejects invalid graph definitions', function (): void {
@@ -64,6 +70,10 @@ it('rejects invalid graph definitions', function (): void {
         ->and(fn () => NetworkGraph::directed('bad')->pivot('t', from: 'a', to: 'a'))
         ->toThrow(InvalidArgumentException::class)
         ->and(fn () => NetworkGraph::shared('bad')->minShared(0))
+        ->toThrow(InvalidArgumentException::class)
+        ->and(fn () => NetworkGraph::shared('bad')->windowDays(0))
+        ->toThrow(InvalidArgumentException::class)
+        ->and(fn () => NetworkGraph::shared('bad')->overlapGraph(''))
         ->toThrow(InvalidArgumentException::class)
         ->and(fn () => NetworkGraph::tree('bad')->model('not-a-class'))
         ->toThrow(InvalidArgumentException::class);

@@ -3,6 +3,9 @@
 // so the layout maths here is covered by the Node unit tests.
 
 import {
+    GOLDEN_ANGLE,
+    coPlayColor,
+    coPlayRadius,
     entityColor,
     entityRadius,
     edgeColor,
@@ -382,6 +385,82 @@ export function buildFollowScene(payload, thresholds = {}) {
         truncated: ego.truncated === true,
         omittedNodes: toNumber(ego.omitted_nodes),
         omittedEdges: toNumber(ego.omitted_edges),
+        bounds: boundsOf(nodes.map((node) => [node.x, node.y, node.z])),
+    }
+}
+
+
+/**
+ * Builds a shared (co-play) scene from one group payload
+ * (`{ group: { id, nodes, edges } }`).
+ *
+ * Players sit on a golden-angle disc so the group reads as one cluster. Dot
+ * size grows with the number of matches played and line colour strength grows
+ * with the number of matches the pair played together.
+ */
+export function buildSharedScene(payload, thresholds = {}) {
+    const group = payload?.group ?? payload ?? {}
+    const rawNodes = Array.isArray(group.nodes) ? group.nodes : []
+    const rawEdges = Array.isArray(group.edges) ? group.edges : []
+    const total = Math.max(1, rawNodes.length)
+    const radius = Math.max(36, Math.sqrt(total) * 26)
+    const maxWeight = rawNodes.length === 0
+        ? 1
+        : rawEdges.reduce((max, edge) => Math.max(max, toNumber(Array.isArray(edge) ? edge[2] : 0, 1)), 1)
+
+    const nodes = rawNodes.map((node, index) => {
+        const shared = toNumber(node?.shared)
+        const partners = toNumber(node?.partners)
+        const repeats = toNumber(node?.repeats)
+        const distance = radius * Math.sqrt((index + 0.5) / total)
+        const angle = index * GOLDEN_ANGLE
+
+        return {
+            id: String(node?.id ?? ''),
+            x: Math.cos(angle) * distance,
+            y: (index % 3) * 4,
+            z: Math.sin(angle) * distance,
+            radius: coPlayRadius(shared, partners),
+            color: coPlayColor({ partnerCount: partners, repeatPartnerCount: repeats }),
+            label: String(node?.id ?? ''),
+            meta: {
+                id: String(node?.id ?? ''),
+                sharedCount: shared,
+                partnerCount: partners,
+                repeatPartnerCount: repeats,
+            },
+        }
+    })
+
+    const segments = []
+    const arrows = []
+
+    for (const edge of rawEdges) {
+        if (!Array.isArray(edge) || edge.length < 2) {
+            continue
+        }
+
+        const from = nodes[toNumber(edge[0], -1)]
+        const to = nodes[toNumber(edge[1], -1)]
+
+        if (!from || !to) {
+            continue
+        }
+
+        segments.push({
+            ax: from.x, ay: from.y, az: from.z,
+            bx: to.x, by: to.y, bz: to.z,
+            color: edgeColor(toNumber(edge[2], 1), maxWeight),
+        })
+    }
+
+    return {
+        kind: 'shared',
+        nodes,
+        segments,
+        arrows,
+        rings: [],
+        summary: group,
         bounds: boundsOf(nodes.map((node) => [node.x, node.y, node.z])),
     }
 }

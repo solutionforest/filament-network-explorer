@@ -21,7 +21,7 @@ final class ClientPanelProvider extends PanelProvider
             ->brandName('Network Explorer — Client')
             ->plugin(
                 NetworkExplorerPlugin::make()
-                    ->graphs(['referrals', 'shared-attributes', 'follows'])
+                    ->graphs(['referrals', 'shared-attributes', 'follows', 'co-play'])
                     ->clientView()
                     ->navigationGroup('Reports')
                     ->navigationSort(10),

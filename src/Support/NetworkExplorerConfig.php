@@ -39,6 +39,19 @@ final readonly class NetworkExplorerConfig
         return is_bool($enabled) ? $enabled : false;
     }
 
+    public function sharedExplorerEnabled(): bool
+    {
+        $views = $this->value('views', []);
+
+        if (! is_array($views)) {
+            return false;
+        }
+
+        $enabled = $views['shared_explorer'] ?? false;
+
+        return is_bool($enabled) ? $enabled : false;
+    }
+
     /**
      * @return list<string>
      */
@@ -183,7 +196,60 @@ final readonly class NetworkExplorerConfig
             graphEdges: $this->tableName($tables, 'graph_edges', $defaults->graphEdges),
             graphDirectedNodes: $this->tableName($tables, 'graph_directed_nodes', $defaults->graphDirectedNodes),
             graphCommunities: $this->tableName($tables, 'graph_communities', $defaults->graphCommunities),
+            graphPairs: $this->tableName($tables, 'graph_pairs', $defaults->graphPairs),
+            graphSharedNodes: $this->tableName($tables, 'graph_shared_nodes', $defaults->graphSharedNodes),
+            graphSharedGroups: $this->tableName($tables, 'graph_shared_groups', $defaults->graphSharedGroups),
         );
+    }
+
+    /**
+     * The `shared` graph the co-play explorer reads.
+     */
+    public function sharedGraph(): string
+    {
+        return $this->toString($this->value('shared_graph', 'co-play'), 'co-play');
+    }
+
+    public function sharedGroupMembers(): int
+    {
+        return max(1, $this->toInt($this->value('shared.group_members', 12), 12));
+    }
+
+    public function sharedGroupEdges(): int
+    {
+        return max(1, $this->toInt($this->value('shared.group_edges', 400), 400));
+    }
+
+    public function sharedMaxGroupSize(): int
+    {
+        return max(2, $this->toInt($this->value('shared.max_group_size', 200), 200));
+    }
+
+    public function sharedMinSquadSize(): int
+    {
+        return max(3, $this->toInt($this->value('shared.insights.min_squad_size', 3), 3));
+    }
+
+    public function sharedMaxSquadSize(): int
+    {
+        return max(3, $this->toInt($this->value('shared.insights.max_squad_size', 8), 8));
+    }
+
+    public function sharedSquadMinDensity(): float
+    {
+        $value = $this->value('shared.insights.squad_min_density', 0.5);
+
+        return is_numeric($value) ? max(0.0, min(1.0, (float) $value)) : 0.5;
+    }
+
+    public function sharedSuspiciousMinShared(): int
+    {
+        return max(2, $this->toInt($this->value('shared.insights.suspicious_min_shared', 3), 3));
+    }
+
+    public function sharedSuspiciousMaxPartners(): int
+    {
+        return max(1, $this->toInt($this->value('shared.insights.suspicious_max_partners', 3), 3));
     }
 
     /**

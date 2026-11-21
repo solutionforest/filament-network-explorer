@@ -714,6 +714,128 @@ export function renderFollowCommunities(container, communities, onSelectPerson) 
     }
 }
 
+
+export function renderSharedInsights(container, insights, onSelectGroup) {
+    container.replaceChildren()
+
+    if (!insights || typeof insights !== 'object') {
+        container.hidden = true
+        return
+    }
+
+    const number = (value) => Number(value ?? 0)
+    const percent = (value) => `${(number(value) * 100).toFixed(1)}%`
+    const sections = []
+
+    const section = (title, items) => {
+        if (items.length === 0) {
+            return
+        }
+
+        const wrapper = el('div', 'network-explorer__insight')
+        wrapper.append(el('h3', 'network-explorer__insight-title', title))
+
+        const list = el('ul', 'network-explorer__chips')
+
+        for (const item of items) {
+            const chip = el('li', 'network-explorer__chip')
+
+            if (item.id && typeof onSelectGroup === 'function') {
+                const button = el('button', 'network-explorer__insight-link', item.label)
+                button.type = 'button'
+                button.addEventListener('click', () => onSelectGroup(item.id))
+                chip.append(button)
+            } else {
+                chip.textContent = item.label
+            }
+
+            list.append(chip)
+        }
+
+        wrapper.append(list)
+        sections.push(wrapper)
+    }
+
+    const squads = Array.isArray(insights.regular_squads) ? insights.regular_squads : []
+    section('Regular squads', squads.slice(0, 5).map((entry) => ({
+        id: entry.id,
+        label: `${number(entry.size)} players · ${percent(entry.density)} connected · ${number(entry.average_weight)} matches each`,
+    })))
+
+    const pairs = Array.isArray(insights.suspicious_pairs) ? insights.suspicious_pairs : []
+    section('Always together', pairs.slice(0, 5).map((entry) => ({
+        label: `${entry.a} ↔ ${entry.b} · ${number(entry.weight)} matches · ${number(entry.partners_a)}/${number(entry.partners_b)} partners`,
+    })))
+
+    const solo = Array.isArray(insights.solo_accounts) ? insights.solo_accounts : []
+    section('Only play with one account', solo.slice(0, 5).map((entry) => ({
+        label: `${entry.id} · only with ${entry.partner} (${number(entry.shared)} matches)`,
+    })))
+
+    const rates = []
+    const totals = insights.totals ?? {}
+    rates.push({ label: `Players: ${number(totals.nodes)} · pairs: ${number(totals.pairs)} · groups: ${number(totals.groups)}` })
+    rates.push({ label: `At least ${number(totals.min_shared)} shared ${number(totals.min_shared) === 1 ? 'match' : 'matches'} per pair` })
+
+    if (totals.window_days) {
+        rates.push({ label: `Window: last ${number(totals.window_days)} days` })
+    }
+
+    if (insights.device_overlap) {
+        rates.push({
+            label: `Also on a shared device: ${number(insights.device_overlap.count)} (${percent(insights.device_overlap.rate)})${insights.overlap_graph ? ` · ${insights.overlap_graph}` : ''}`,
+        })
+    }
+
+    section('Summary', rates)
+
+    if (sections.length === 0) {
+        container.hidden = true
+        return
+    }
+
+    container.append(...sections)
+    container.hidden = false
+}
+
+export function renderSharedGroups(container, groups, onSelect) {
+    container.replaceChildren()
+
+    if (!Array.isArray(groups) || groups.length === 0) {
+        container.append(el('p', 'network-explorer__note', 'No co-play groups found. Run a rebuild first.'))
+        return
+    }
+
+    const number = (value) => Number(value ?? 0)
+
+    for (const group of groups) {
+        const card = el('button', 'network-explorer__card')
+        card.type = 'button'
+
+        const top = el('span', 'network-explorer__card-title')
+        top.append(el('span', null, `Group ${group.id}`))
+        top.append(el('span', null, `${number(group.size)} players`))
+
+        const meta = el('span', 'network-explorer__card-meta')
+        meta.append(el('span', null, `${number(group.edges)} pairs`))
+        meta.append(el('span', null, `density ${(number(group.density) * 100).toFixed(0)}%`))
+        meta.append(el('span', null, `${number(group.average_weight)} matches per pair`))
+
+        const members = el('span', 'network-explorer__card-members')
+        const list = Array.isArray(group.members) ? group.members : []
+
+        for (const member of list) {
+            const chip = el('span', 'network-explorer__insight-link', String(member.id))
+            chip.title = `${number(member.shared)} matches · ${number(member.partners)} partners`
+            members.append(chip)
+        }
+
+        card.append(top, meta, members)
+        card.addEventListener('click', () => onSelect(group))
+        container.append(card)
+    }
+}
+
 export function createPersonOpener(container, { placeholder = 'Open a person', onSubmit }) {
     const wrapper = el('div', 'network-explorer__search')
     const input = el('input', 'network-explorer__search-input')
