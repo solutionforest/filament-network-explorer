@@ -265,6 +265,38 @@ name: `->bump('referrals')`.
 - **Search** uses simple "contains" matching. That is fine for small and medium
   data. For very large data, connect `GraphSearch` to a proper search index.
 
+## Related graph action
+
+`Actions\RelatedGraphAction` opens one node's graph from any table row. It
+comes in two presentations:
+
+| Presentation | What happens |
+| --- | --- |
+| `->drawer()` (default) | A slide-over mounts the explorer widget focused on the node. A footer link opens the full page. |
+| `->page()` | Links to `related/{graph}/{node}`, which redirects to the explorer page with `?focus=`. |
+
+```php
+RelatedGraphAction::make()->graph('follows');          // drawer
+RelatedGraphAction::make('openGraph')->graph('follows')->page();
+
+// Or name the kind and let the panel's configured graph be used.
+RelatedGraphAction::make()->kind('directed');          // referral, directed, shared
+```
+
+The row key is the node id; override it with `->node($record->uuid)`.
+
+- A graph is supported only when the panel shows its explorer and the graph is
+  the one that explorer is configured with (`referral_graph`, `follow_graph`,
+  `shared_graph`). Otherwise the action hides itself.
+- Tree and shared explorers focus a network or group, so the node id is mapped
+  to the read-model `network_id` / `group_id` with one indexed query.
+- The page link is a plain route, so a table render never runs a query per row.
+  The redirect resolves the focus id when the row is clicked.
+- In client mode both the route and the redirect carry the encrypted handle,
+  never the raw id.
+- A node missing from the read model shows "not in the graph yet" in the
+  drawer, and the page route answers 404.
+
 ## Data endpoints
 
 Each panel gets its own data endpoints under `/{panel-path}/network-explorer`.
@@ -282,6 +314,7 @@ support caching headers (ETag, 304), and return 404 for unknown ids.
 | `follows/people/{person}/ego?hops=2` | A bounded ego network around one person. |
 | `shared/overview` | Co-play group summaries and insights. |
 | `shared/groups/{group}` | One co-play group with bounded players and pairs. |
+| `related/{graph}/{node}` | Redirect to the explorer page focused on that node (used by the page presentation of the related graph action). |
 
 ## What happens when you open a page
 

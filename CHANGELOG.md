@@ -2,6 +2,19 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.10.0 - 2026-11-21
+
+### Added
+
+- `Actions\RelatedGraphAction`: a table row action that opens a node's graph
+  in a slide-over (`->drawer()`, the default) or on the explorer page
+  (`->page()`). Works for `tree`, `directed` and `shared` graphs, resolves
+  tree/group focus ids, keeps client handles, and hides itself when the panel
+  does not show that explorer.
+- A workbench **Follow people** demo resource with both presentations.
+- `QuickLookService::focusId()` for the node-to-focus-id lookup, shared with
+  the quick look "Open full view" link.
+
 ## 0.9.0 - 2026-11-21
 
 ### Removed
