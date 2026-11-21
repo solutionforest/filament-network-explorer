@@ -146,6 +146,14 @@ try {
     await orbit(180)
     await screenshot('follow-ego-admin.png')
 
+    // Co-play explorer: group summaries, then one group as a graph.
+    await page.goto(`${baseUrl}/admin/shared-network-explorer`)
+    await settleCards()
+    await screenshot('shared-overview-admin.png')
+    await openReferralGraph()
+    await orbit(200)
+    await screenshot('shared-group-admin.png')
+
     // Client panel: same views, identifiers hidden.
     await page.goto(`${baseUrl}/client/entity-relationship-map`)
     await settle()
@@ -161,6 +169,11 @@ try {
     await page.waitForSelector('.network-explorer__insights', { timeout: 30_000 })
     await page.waitForTimeout(1200)
     await screenshot('follow-overview-client.png')
+
+    await page.goto(`${baseUrl}/client/shared-network-explorer`)
+    await settleCards()
+    await openReferralGraph()
+    await screenshot('shared-group-client.png')
 
     const fallbacks = await page.locator('.network-explorer__canvas--2d').count()
     console.log(`2D fallback canvases on the last page: ${fallbacks}`)

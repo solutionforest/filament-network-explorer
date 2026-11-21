@@ -13,9 +13,11 @@ use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\FollowingNetworkExplorer as ClientFollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
+use SolutionForest\FilamentNetworkExplorer\Pages\Client\SharedNetworkExplorer as ClientSharedNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\EntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\FollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
+use SolutionForest\FilamentNetworkExplorer\Pages\SharedNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use UnitEnum;
 
@@ -37,6 +39,8 @@ final class NetworkExplorerPlugin implements Plugin
     private ?bool $referralExplorer = null;
 
     private ?bool $followExplorer = null;
+
+    private ?bool $sharedExplorer = null;
 
     private string|UnitEnum|null $navigationGroup = null;
 
@@ -93,6 +97,12 @@ final class NetworkExplorerPlugin implements Plugin
                 : FollowingNetworkExplorer::class;
         }
 
+        if ($this->hasSharedExplorer()) {
+            $pages[] = $this->isClientView()
+                ? ClientSharedNetworkExplorer::class
+                : SharedNetworkExplorer::class;
+        }
+
         if ($pages !== []) {
             $panel->pages($pages);
         }
@@ -109,6 +119,8 @@ final class NetworkExplorerPlugin implements Plugin
                     Route::get('search', [GraphController::class, 'search'])->name('search');
                     Route::get('follows/overview', [GraphController::class, 'followOverview'])->name('follows.overview');
                     Route::get('follows/people/{person}/ego', [GraphController::class, 'followEgo'])->name('follows.ego');
+                    Route::get('shared/overview', [GraphController::class, 'sharedOverview'])->name('shared.overview');
+                    Route::get('shared/groups/{group}', [GraphController::class, 'sharedGroup'])->name('shared.groups.show');
                 });
         });
     }
@@ -142,6 +154,13 @@ final class NetworkExplorerPlugin implements Plugin
     public function followExplorer(bool $enabled = true): static
     {
         $this->followExplorer = $enabled;
+
+        return $this;
+    }
+
+    public function sharedExplorer(bool $enabled = true): static
+    {
+        $this->sharedExplorer = $enabled;
 
         return $this;
     }
@@ -254,6 +273,19 @@ final class NetworkExplorerPlugin implements Plugin
         }
 
         return $this->config->followExplorerEnabled();
+    }
+
+    public function hasSharedExplorer(): bool
+    {
+        if ($this->sharedExplorer !== null) {
+            return $this->sharedExplorer;
+        }
+
+        if ($this->graphs !== null) {
+            return in_array($this->config->sharedGraph(), $this->graphs, true);
+        }
+
+        return $this->config->sharedExplorerEnabled();
     }
 
     public function getNavigationGroup(): string|UnitEnum|null

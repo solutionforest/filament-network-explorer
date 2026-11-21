@@ -6,7 +6,7 @@
 // it to the WebGL renderer or the 2D canvas fallback.
 
 import { createCanvas2DRenderer } from './lib/fallback-2d.js'
-import { buildEntityScene, buildFollowScene, buildReferralScene } from './lib/graph-data.js'
+import { buildEntityScene, buildFollowScene, buildReferralScene, buildSharedScene } from './lib/graph-data.js'
 import { formatCount } from './lib/layout.js'
 import {
     createDetailPanel,
@@ -19,6 +19,8 @@ import {
     renderFollowInsights,
     renderInsights,
     renderNetworkCards,
+    renderSharedGroups,
+    renderSharedInsights,
 } from './lib/ui.js'
 import { createWebGLRenderer, isWebGLAvailable } from './lib/webgl-renderer.js'
 
@@ -26,9 +28,7 @@ function normalise(configuration = {}) {
     const thresholds = configuration.thresholds ?? {}
 
     return {
-        kind: configuration.kind === 'referral-explorer'
-            ? 'referral-explorer'
-            : (configuration.kind === 'follow-explorer' ? 'follow-explorer' : 'entity-map'),
+        kind: normaliseKind(configuration.kind),
         mode: configuration.mode ?? 'admin',
         redactIdentifiers: configuration.redact_identifiers === true,
         thresholds: {
@@ -44,8 +44,18 @@ function normalise(configuration = {}) {
             search: configuration.endpoints?.search ?? null,
             followOverview: configuration.endpoints?.follow_overview ?? null,
             followEgo: configuration.endpoints?.follow_ego ?? null,
+            sharedOverview: configuration.endpoints?.shared_overview ?? null,
+            sharedGroup: configuration.endpoints?.shared_group ?? null,
         },
     }
+}
+
+function normaliseKind(value) {
+    if (value === 'referral-explorer' || value === 'follow-explorer' || value === 'shared-explorer') {
+        return value
+    }
+
+    return 'entity-map'
 }
 
 function replaceToken(url, token, value) {
@@ -183,12 +193,18 @@ export default function mount({ host, props }) {
                         legendSwatch('outward', '#ef4444', 'follows many, no follow-back'),
                         legendSwatch('other', '#3b82f6', 'person'),
                     ]
-                    : [
+                    : (configuration.kind === 'shared-explorer'
+                        ? [
+                            legendSwatch('repeat', '#22c55e', 'repeat partners'),
+                            legendSwatch('solo', '#ef4444', 'only one partner'),
+                            legendSwatch('other', '#3b82f6', 'player'),
+                        ]
+                        : [
                         legendSwatch('root', '#a855f7', 'root'),
                         legendSwatch('self', '#ef4444', 'self-referral'),
                         legendSwatch('entity', '#3b82f6', 'on shared entity'),
                         legendSwatch('other', '#94a3b8', 'user'),
-                    ])),
+                    ]))),
         )
     }
 
@@ -275,6 +291,17 @@ export default function mount({ host, props }) {
 
         const meta = node.meta ?? {}
 
+        if (configuration.kind === 'shared-explorer') {
+            const lines = [
+                `${formatCount(meta.sharedCount ?? 0)} matches played · ${formatCount(meta.partnerCount ?? 0)} partners`,
+                `${formatCount(meta.repeatPartnerCount ?? 0)} repeat partners`,
+            ]
+
+            tooltip.show(node.id, lines, event.clientX, event.clientY)
+
+            return
+        }
+
         if (configuration.kind === 'follow-explorer') {
             const lines = [
                 `Hop ${meta.hop ?? 0} · ${formatCount(meta.inDegree ?? 0)} followers · ${formatCount(meta.outDegree ?? 0)} following`,
@@ -318,6 +345,21 @@ export default function mount({ host, props }) {
             if (meta.id) {
                 await openFollowPerson(meta.id)
             }
+
+            return
+        }
+
+        if (configuration.kind === 'shared-explorer') {
+            const meta = node.meta ?? {}
+
+            detail.open({
+                heading: `Player ${meta.id}`,
+                rows: [
+                    { label: 'Matches played', value: formatCount(meta.sharedCount ?? 0) },
+                    { label: 'Distinct partners', value: formatCount(meta.partnerCount ?? 0) },
+                    { label: 'Repeat partners', value: formatCount(meta.repeatPartnerCount ?? 0) },
+                ],
+            })
 
             return
         }
@@ -449,6 +491,36 @@ export default function mount({ host, props }) {
 
     function renderOverview() {
         if (!overview) {
+            return
+        }
+
+        if (configuration.kind === 'shared-explorer') {
+            const shared = overview.shared ?? {}
+            const totals = shared.totals ?? {}
+
+            setStats([
+                ['players', totals.nodes ?? 0],
+                ['pairs', totals.pairs ?? 0],
+                ['groups', totals.groups ?? 0],
+            ])
+
+            renderSharedInsights(insightsPanel, shared.insights, (groupId) => {
+                void openSharedGroup({ id: groupId })
+            })
+            renderSharedGroups(cards, shared.groups, (group) => {
+                void openSharedGroup(group)
+            })
+
+            cards.hidden = false
+            insightsPanel.hidden = false
+            stage.hidden = true
+            backButton.hidden = true
+            resetButton.hidden = true
+            loadMoreButton.hidden = true
+            status.hidden = true
+            note.textContent = 'Opening a group draws the players and the pairs they share. Dot size = matches played; line strength = matches together.'
+            entityClusters = []
+
             return
         }
 
@@ -597,6 +669,63 @@ export default function mount({ host, props }) {
         }
     }
 
+    async function openSharedGroup(group) {
+        const url = replaceToken(configuration.endpoints.sharedGroup, '__GROUP__', group.id)
+
+        if (!url) {
+            return
+        }
+
+        detail.close()
+        controller?.abort()
+        controller = new AbortController()
+        status.hidden = false
+        status.textContent = `Loading co-play group ${group.id}…`
+
+        try {
+            const payload = await fetchJson(url, controller.signal)
+            const scene = buildSharedScene(payload, configuration.thresholds)
+            const detailGroup = payload.group ?? group
+
+            cards.hidden = true
+            insightsPanel.hidden = true
+            stage.hidden = false
+            backButton.hidden = false
+            ensureRenderer(scene)
+
+            setStats([
+                ['players shown', scene.nodes.length],
+                ['pairs shown', scene.segments.length],
+                ['group size', detailGroup.size ?? scene.nodes.length],
+            ])
+
+            const omitted = []
+
+            if ((detailGroup.omitted_nodes ?? 0) > 0) {
+                omitted.push(`+${formatCount(detailGroup.omitted_nodes)} players`)
+            }
+
+            if ((detailGroup.omitted_edges ?? 0) > 0) {
+                omitted.push(`+${formatCount(detailGroup.omitted_edges)} pairs`)
+            }
+
+            status.hidden = false
+            status.textContent = omitted.length > 0
+                ? `Sampled view — ${omitted.join(' · ')} not shown.`
+                : ''
+
+            note.textContent = `Group ${detailGroup.id ?? group.id} · ${scene.nodes.length} players · line strength grows with matches played together`
+            resetButton.hidden = false
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return
+            }
+
+            status.hidden = false
+            status.textContent = 'Unable to load that co-play group.'
+        }
+    }
+
     async function openFollowPerson(person) {
         const url = replaceToken(configuration.endpoints.followEgo, '__PERSON__', person)
 
@@ -655,6 +784,33 @@ export default function mount({ host, props }) {
     }
 
     async function loadOverview() {
+        if (configuration.kind === 'shared-explorer') {
+            const sharedUrl = configuration.endpoints.sharedOverview
+
+            if (!sharedUrl) {
+                status.textContent = 'No co-play overview endpoint configured.'
+                return
+            }
+
+            controller?.abort()
+            controller = new AbortController()
+
+            try {
+                overview = await fetchJson(sharedUrl, controller.signal)
+                status.textContent = ''
+                renderOverview()
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    return
+                }
+
+                status.hidden = false
+                status.textContent = 'Unable to load co-play insights.'
+            }
+
+            return
+        }
+
         if (configuration.kind === 'follow-explorer') {
             const followUrl = configuration.endpoints.followOverview
 
@@ -748,7 +904,7 @@ export default function mount({ host, props }) {
     }
 
     function goBack() {
-        if (configuration.kind !== 'referral-explorer' && configuration.kind !== 'follow-explorer') {
+        if (configuration.kind !== 'referral-explorer' && configuration.kind !== 'follow-explorer' && configuration.kind !== 'shared-explorer') {
             return
         }
 

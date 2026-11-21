@@ -28,6 +28,7 @@ return [
         'entity_map' => true,
         'referral_explorer' => true,
         'follow_explorer' => false,
+        'shared_explorer' => false,
     ],
 
     /*
@@ -74,6 +75,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Shared (co-play) explorer graph
+    |--------------------------------------------------------------------------
+    |
+    | The `shared` graph the co-play explorer reads. Register a pivot-backed
+    | shared graph under this name and add it to a panel's graph list:
+    |
+    |   NetworkGraph::shared('co-play')
+    |       ->pivot('match_players', node: 'user_id', via: 'match_id')
+    |       ->minShared(3);
+    |
+    |   NetworkExplorerPlugin::make()->graphs(['co-play'])
+    |
+    */
+    'shared_graph' => 'co-play',
+
+    /*
+    |--------------------------------------------------------------------------
     | Read model tables
     |--------------------------------------------------------------------------
     |
@@ -95,6 +113,9 @@ return [
         'graph_edges' => 'network_graph_edges',
         'graph_directed_nodes' => 'network_graph_directed_nodes',
         'graph_communities' => 'network_graph_communities',
+        'graph_pairs' => 'network_graph_pairs',
+        'graph_shared_nodes' => 'network_graph_shared_nodes',
+        'graph_shared_groups' => 'network_graph_shared_groups',
     ],
 
     /*
@@ -160,6 +181,36 @@ return [
             'max_ring_size' => 8,
         ],
         'community_members' => 6,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Shared graph
+    |--------------------------------------------------------------------------
+    |
+    | Pair generation is bounded per shared thing: at most `max_group_size`
+    | nodes are paired from one match/device, so the work per thing is at most
+    | n(n-1)/2. Things larger than the cap are sampled in node-id order. The
+    | pruned pair list keeps at most `group_edges` edges per opened group and
+    | `group_members` member chips on the overview.
+    |
+    | Insights: a squad is 3 to `max_squad_size` players whose group has at
+    | least `squad_min_density` of all possible pairs. A suspicious pair shares
+    | at least `suspicious_min_shared` matches and both players have at most
+    | `suspicious_max_partners` partners.
+    |
+    */
+    'shared' => [
+        'max_group_size' => 200,
+        'group_members' => 12,
+        'group_edges' => 400,
+        'insights' => [
+            'min_squad_size' => 3,
+            'max_squad_size' => 8,
+            'squad_min_density' => 0.5,
+            'suspicious_min_shared' => 3,
+            'suspicious_max_partners' => 3,
+        ],
     ],
 
     /*

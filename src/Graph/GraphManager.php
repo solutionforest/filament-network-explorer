@@ -13,13 +13,16 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\SharedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
 use SolutionForest\FilamentNetworkExplorer\Sources\DirectedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ModelTreeGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\NullGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\PivotSharedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\NullSharedGraphSource;
 
 /**
  * Registry and driver manager for named graphs.
@@ -167,6 +170,16 @@ final class GraphManager
             return $source;
         }
 
+        if ($definition->kindName() === GraphKind::Shared->value
+            && $definition->pivotTable !== null
+            && $definition->nodeKey !== null
+            && $definition->viaKey !== null) {
+            $source = $this->container->make(PivotSharedGraphSource::class, ['graph' => $definition]);
+            $this->sources[$graph] = $source;
+
+            return $source;
+        }
+
         if ($definition->stringOption('read_model') !== null) {
             return $this->container->make(ReadModelGraphSource::class);
         }
@@ -239,6 +252,28 @@ final class GraphManager
         }
 
         return $this->container->make(FollowGraphSource::class);
+    }
+
+    /**
+     * The shared source used by the co-play / shared explorer.
+     *
+     * Any registered graph whose source implements `SharedGraphSource` can be
+     * served — a model-bound entity map or a pivot-backed co-play graph — so
+     * there is one explorer code path for "linked by what they share".
+     */
+    public function sharedSource(?string $name = null): SharedGraphSource
+    {
+        $name ??= $this->container->make(NetworkExplorerConfig::class)->sharedGraph();
+
+        if ($this->has($name)) {
+            $source = $this->source($name);
+
+            if ($source instanceof SharedGraphSource) {
+                return $source;
+            }
+        }
+
+        return $this->container->make(NullSharedGraphSource::class);
     }
 
     /**

@@ -57,6 +57,46 @@ final class SharedGraphBuilder
     }
 
     /**
+     * The pivot column holding the time of the shared event, used by the
+     * optional time window. Defaults to `created_at` when the column exists.
+     */
+    public function occurredKey(string $key): static
+    {
+        if (trim($key) === '') {
+            throw new InvalidArgumentException('Shared graph occurred key must not be empty.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['occurred_key' => $key]));
+    }
+
+    /**
+     * Only pair nodes that shared something inside the last N days.
+     */
+    public function windowDays(int $days): static
+    {
+        if ($days < 1) {
+            throw new InvalidArgumentException('Shared graph window must be at least 1 day.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['window_days' => $days]));
+    }
+
+    /**
+     * Another shared graph used for the "also on a shared device" insight.
+     *
+     * The overlap is computed against that graph's node ids, so both graphs
+     * must use the same identifier space (for example both keyed by user id).
+     */
+    public function overlapGraph(string $graph): static
+    {
+        if (trim($graph) === '') {
+            throw new InvalidArgumentException('Shared graph overlap graph must not be empty.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['overlap_graph' => $graph]));
+    }
+
+    /**
      * Optional model the pivot rows belong to.
      *
      * @param  class-string<Model>  $model

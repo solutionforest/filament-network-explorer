@@ -89,6 +89,40 @@ A directed source implements `Contracts\FollowGraphSource`, which adds
 a time, keeps at most `follow.ego.fanout` neighbours per node and caps the whole
 payload with `max_nodes_per_view`. Never send the whole directed graph.
 
+## Shared graphs
+
+```php
+NetworkGraph::shared('co-play')
+    ->pivot('match_players', node: 'user_id', via: 'match_id')
+    ->minShared(2)
+    ->occurredKey('created_at')
+    ->windowDays(90)
+    ->overlapGraph('shared-devices');
+```
+
+`network-graph:rebuild co-play` streams the pivot ordered by the shared thing
+and node, forms at most `shared.max_group_size` nodes per thing, and aggregates
+the raw pairs in SQL so PHP memory does not grow with the pair count. It writes:
+
+- `network_graph_pairs`: one row per pair with `node_a < node_b` and a weight
+  (how many things they share), pruned below `minShared`;
+- `network_graph_shared_nodes`: matches played, distinct partners, repeat
+  partners and the group id per node;
+- `network_graph_shared_groups`: one row per connected group;
+- `network_graph_insights` (key `shared`): regular squads, always-together
+  pairs, accounts with a single partner, and overlap with another shared graph
+  (`overlapGraph()`).
+
+A shared source implements `Contracts\SharedGraphSource`: `groups()`,
+`group()`, `insights()` and `known()`. The overview returns group summaries;
+opening a group returns bounded members and pairs. The existing entity map is
+served through the same contract, so "linked by what they share" has one code
+path.
+
+Pair generation is quadratic **per thing**, not per graph. A 100-player lobby
+is 4,950 pairs; the cap (`shared.max_group_size`, default 200) keeps a
+10,000-player event bounded and samples the excess in node-id order.
+
 ## Add a source
 
 1. Implement `Contracts\GraphSource`.
