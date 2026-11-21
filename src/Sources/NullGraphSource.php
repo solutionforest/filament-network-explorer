@@ -24,7 +24,7 @@ final readonly class NullGraphSource implements GraphSource
         return $this->revisions->forGraph($graph->name);
     }
 
-    public function rebuild(GraphDefinition $graph): GraphRebuildResult
+    public function rebuild(GraphDefinition $graph, bool $full = false): GraphRebuildResult
     {
         return new GraphRebuildResult(
             graph: $graph->name,

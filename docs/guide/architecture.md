@@ -24,7 +24,8 @@ page (Filament)
   -> endpoint (Http\Controllers\GraphController)
      -> GraphScope (panel + tenant + limits)
      -> GraphPayloadFactory
-        -> EntityGraphSource / ReferralGraphSource
+        -> EntityGraphSource / ReferralGraphSource (model tree or imported read model)
+        -> cached GraphInsights (one read-model row)
         -> GraphCache (keyed by panel, tenant, graph and revision)
      -> JSON
 ```
@@ -42,7 +43,8 @@ NetworkGraph::tree('referrals')
 1. The builder creates a `GraphDefinition` and registers it with
    `GraphManager` on every setter.
 2. `GraphManager` resolves a `GraphSource` for the definition: an explicit
-   source, a source factory for the kind, or the bundled read-model adapter.
+   source, a source factory for the kind, the model-tree source when a `tree`
+   graph names a model and parent key, or the bundled read-model adapter.
 3. `GraphManager::rebuild()` asks the source to rebuild, bumps the graph
    revision, clears that graph's cache, and fires `GraphRebuilt`.
 

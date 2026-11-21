@@ -292,9 +292,74 @@ The plugin does not expect any particular database design. Pick one of these:
 | `Contracts\GraphSource` | Read model and rebuild for one graph | `Sources\ReadModelGraphSource` |
 | `Contracts\GraphCache` | Caching answers | `Support\CacheGraphCache` |
 | `Contracts\GraphRevision` | Per-graph revision markers | `Support\GraphRevision` |
+| `Contracts\GraphInsightSource` | Cached overview insights for a graph | Built into model tree graphs |
 
 If the tables don't exist yet, the default sources return empty pictures
 instead of errors.
+
+### Start with your own table
+
+If your users table already has a "who invited me" column, you do not need an
+import job or a closure table. Register the graph once and run the rebuild:
+
+```php
+// app/Providers/AppServiceProvider.php
+use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
+
+public function boot(): void
+{
+    NetworkGraph::tree('referrals')
+        ->model(User::class)
+        ->parentKey('referred_by_id');
+}
+```
+
+```bash
+php artisan migrate
+php artisan network-graph:rebuild referrals --sync
+```
+
+That is the whole setup. The plugin writes per-node aggregates (root, depth,
+direct count, downstream count, network id, self-referral and cycle flags) into
+`network_graph_nodes` and one summary row per network into
+`network_graph_networks`. Requests read those rows only; nothing walks the
+referral tree while a page is open. The optional `referral_closure` table is
+not needed by these graphs.
+
+Add the trait if you want per-model helpers:
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Concerns\HasReferralGraph;
+
+final class User extends Authenticatable
+{
+    use HasReferralGraph;
+}
+
+$user->downstreamCount();       // everyone below this user
+$user->directReferralCount();   // direct invitees only
+$user->referralDepth();         // 0 for a network root
+$user->referralNetwork()->get(); // all models in the same network
+```
+
+Use a different graph name and point the explorer at it with
+`network-explorer.referral_graph`. Use `->signupKey('registered_at')` when your
+timestamp column is not `created_at`.
+
+**Incremental by default.** After the first run, the command only recomputes
+the networks whose rows changed since the previous run (it watches
+`updated_at` and the numeric key). Pass `--full` to recompute everything, for
+example after deleting rows or changing the parent column definition.
+
+**Insights are computed by the rebuild.** Top referrers, biggest networks,
+average signup-to-referral time, referral bursts (many signups under one
+referrer inside a time window), self-referral rate and shared-detail overlap
+rate are stored in `network_graph_insights` and shown on the referral explorer
+overview. Tune the window and thresholds under `insights.*` in the config.
+
+The same rebuild runs on MySQL 8, PostgreSQL 15+ and SQLite. It expands the
+tree one level at a time in SQL instead of using a recursive CTE, so MySQL's
+`cte_max_recursion_depth` cannot break a deep chain.
 
 ### The summary tables
 
@@ -304,8 +369,12 @@ instead of errors.
 | `entity_cluster_members` | The items in each group and the details each item has. |
 | `entity_links` | Pairs of items in a group and how many details they share. |
 | `entity_attribute_links` | A fast item-to-detail lookup. |
-| `referral_stats` | One row per referral network: size, depth, top counts. |
-| `referral_closure` | Who is above whom in each referral tree, and how many steps apart. |
+| `referral_stats` | One row per referral network: size, depth, top counts (imported read model). |
+| `referral_closure` | Who is above whom in each referral tree, and how many steps apart (imported read model, optional). |
+| `network_graph_nodes` | Per-person aggregates for a model-bound tree graph. |
+| `network_graph_networks` | One summary row per network above `rebuild.min_network_size`. |
+| `network_graph_meta` | Rebuild watermark so the next run can be incremental. |
+| `network_graph_insights` | The cached insights shown on the overview. |
 
 After your job writes new data, call
 `app(\SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision::class)->bump()` so
@@ -329,7 +398,7 @@ support caching headers (ETag, 304), and return 404 for unknown ids.
 
 | Path | Returns |
 | --- | --- |
-| `overview` | Short lists of groups and referral networks, plus top referrers. |
+| `overview` | Short lists of groups and referral networks, plus top referrers and cached insights. |
 | `clusters/{cluster}` | One group with its items and links. |
 | `networks/{network}` | One referral network with its people and invite links. |
 | `entities/{entity}/attributes` | One item and the details it has. |

@@ -12,7 +12,8 @@ final class RebuildGraphCommand extends Command
 {
     protected $signature = 'network-graph:rebuild
         {graphs?* : Graph names to rebuild (default: every registered graph)}
-        {--sync : Run the rebuild in the foreground instead of queueing it}';
+        {--sync : Run the rebuild in the foreground instead of queueing it}
+        {--full : Recompute every network instead of only the changed ones}';
 
     protected $description = 'Rebuild one or more registered network graphs';
 
@@ -35,8 +36,10 @@ final class RebuildGraphCommand extends Command
         }
 
         foreach ($names as $name) {
+            $full = (bool) $this->option('full');
+
             if ($this->option('sync')) {
-                $result = $manager->rebuild($name);
+                $result = $manager->rebuild($name, $full);
 
                 $this->components->twoColumnDetail(
                     $name,
@@ -46,7 +49,7 @@ final class RebuildGraphCommand extends Command
                 continue;
             }
 
-            RebuildGraph::dispatch($name);
+            RebuildGraph::dispatch($name, $full);
 
             $this->components->twoColumnDetail($name, 'queued');
         }

@@ -23,12 +23,47 @@ NetworkGraph::shared('co-play')
     ->minShared(2);
 ```
 
+A `tree` graph with a model and parent key resolves to the bundled
+`Sources\ModelTreeGraphSource` without registering a source. The rebuild reads
+the model table, expands the tree one level at a time in SQL and stores
+per-node aggregates. Point the explorer at it with
+`network-explorer.referral_graph`.
+
 Register graphs in a service provider's `boot()` method. The plugin picks them
 up by name:
 
 ```php
 NetworkExplorerPlugin::make()->graphs(['referrals', 'follows']);
 ```
+
+## Model-bound tree graphs
+
+```php
+NetworkGraph::tree('referrals')
+    ->model(User::class)
+    ->parentKey('referred_by_id')
+    ->signupKey('created_at');
+```
+
+`network-graph:rebuild referrals` reads the table in chunks and writes:
+
+- `network_graph_nodes`: one row per node with root, depth, direct count,
+  downstream count, network id, self-referral, cycle and shared-detail flags;
+- `network_graph_networks`: one row per network at or above
+  `rebuild.min_network_size`;
+- `network_graph_meta`: the watermark used by the next incremental run;
+- `network_graph_insights`: cached overview insights.
+
+Depth and membership are propagated level by level (a temporary frontier
+table), never with a recursive CTE. Downstream counts are rolled up bottom up.
+A submission whose parent is missing becomes a root; a self-parent is flagged
+as a self-referral; nodes whose parent chain loops are grouped into a cycle
+network and flagged. A closure table is not required.
+
+Incremental runs recompute only the networks that contain changed rows. The
+watermark is the model's `updated_at` (and numeric key when available); a model
+without either rebuilds fully every time. Deletes are not visible through
+either signal, so run `--full` after deleting rows.
 
 ## Add a source
 

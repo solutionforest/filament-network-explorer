@@ -8,6 +8,18 @@ that promise.
 A request may read aggregates, never traverse edges. Depth, reach, degree and
 pair weights are computed by a rebuild and stored in a read model.
 
+## Build model trees without recursion
+
+- Expand the tree one level at a time with a temporary frontier table. This
+  works on MySQL 8, PostgreSQL 15+ and SQLite and avoids
+  `cte_max_recursion_depth`.
+- Roll direct and downstream counts up from the deepest level, which only
+  touches indexed subsets.
+- Store per-node aggregates. Do not build a closure table: it grows with
+  depth times nodes.
+- Keep a watermark per graph so an incremental rebuild only recomputes the
+  networks touched since the previous run.
+
 ## Aggregate in SQL
 
 - Use `GROUP BY ... ORDER BY ... LIMIT` for leaderboards.
@@ -21,6 +33,14 @@ pair weights are computed by a rebuild and stored in a read model.
 - A detail endpoint is capped by `max_nodes_per_view`.
 - Truncate nodes and edges to the same subgraph so the picture stays connected.
 - Omit zero and empty fields in JSON.
+
+## Insights
+
+- Compute insights during the rebuild, store them in the read model and read
+  one row at request time.
+- Use aggregate SQL for leaderboards, rates and signup timing.
+- Use a window function for referral bursts; streaming millions of rows into
+  PHP defeats the point of the read model.
 
 ## Cache
 

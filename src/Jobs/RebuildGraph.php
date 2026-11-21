@@ -25,10 +25,13 @@ final class RebuildGraph implements ShouldQueue
 
     public int $timeout = 3600;
 
-    public function __construct(public readonly string $graph) {}
+    public function __construct(
+        public readonly string $graph,
+        public readonly bool $full = false,
+    ) {}
 
     public function handle(GraphManager $manager): void
     {
-        $manager->rebuild($this->graph);
+        $manager->rebuild($this->graph, $this->full);
     }
 }

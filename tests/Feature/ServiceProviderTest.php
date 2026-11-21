@@ -21,7 +21,14 @@ it('loads the package configuration defaults', function (): void {
         ->and($config->referralExplorerEnabled())->toBeTrue()
         ->and($config->sharedAttributeThreshold())->toBe(2)
         ->and($config->maxNodesPerView())->toBe(5000)
-        ->and($config->redactIdentifiers())->toBeTrue();
+        ->and($config->redactIdentifiers())->toBeTrue()
+        ->and($config->referralGraph())->toBe('referrals')
+        ->and($config->rebuildChunk())->toBe(1000)
+        ->and($config->minNetworkSize())->toBe(2)
+        ->and($config->incrementalLimit())->toBe(10000)
+        ->and($config->insightLimit())->toBe(10)
+        ->and($config->burstWindowHours())->toBe(24)
+        ->and($config->burstMinSignups())->toBe(3);
 });
 
 it('observes runtime configuration changes after resolution', function (): void {

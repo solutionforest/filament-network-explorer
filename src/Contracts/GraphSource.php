@@ -25,6 +25,9 @@ interface GraphSource
     /**
      * Recompute the source's read model. Implementations must be chunked and
      * resumable; the manager only serialises the result and bumps the cache.
+     *
+     * `$full` asks for a complete rebuild. Incremental sources may otherwise
+     * recompute only the networks whose data changed since the previous run.
      */
-    public function rebuild(GraphDefinition $graph): GraphRebuildResult;
+    public function rebuild(GraphDefinition $graph, bool $full = false): GraphRebuildResult;
 }

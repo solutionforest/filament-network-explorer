@@ -7,6 +7,7 @@ namespace SolutionForest\FilamentNetworkExplorer\Facades;
 use Illuminate\Support\Facades\Facade;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\CustomGraphBuilder;
 use SolutionForest\FilamentNetworkExplorer\Graph\DirectedGraphBuilder;
@@ -32,7 +33,8 @@ use SolutionForest\FilamentNetworkExplorer\Graph\TreeGraphBuilder;
  * @method static GraphSource source(string $graph)
  * @method static string revision(string $graph)
  * @method static string revisionFor(string ...$graphs)
- * @method static GraphRebuildResult rebuild(string $graph)
+ * @method static ReferralGraphSource referralSource()
+ * @method static GraphRebuildResult rebuild(string $graph, bool $full = false)
  * @method static GraphCache cache()
  *
  * @see GraphManager

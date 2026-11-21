@@ -164,6 +164,30 @@ export const STYLES = `
     color: var(--ne-text);
     font-size: 0.76rem;
 }
+.network-explorer__insights {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.6rem;
+}
+.network-explorer__insights[hidden] { display: none; }
+.network-explorer__insight {
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.6rem;
+    border: 1px solid var(--ne-border);
+    background: var(--ne-panel);
+}
+.network-explorer__insight-title { margin: 0 0 0.35rem; font-size: 0.82rem; font-weight: 600; }
+.network-explorer__insights .network-explorer__chips { margin: 0; }
+.network-explorer__insights .network-explorer__chip { background: rgba(148, 163, 184, 0.16); }
+.network-explorer__insight-link {
+    border: 0;
+    background: transparent;
+    color: var(--ne-accent);
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+}
 .network-explorer__cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -399,6 +423,89 @@ export function createSearchBar(container, { placeholder = 'Search', onSubmit })
             return input.value
         },
     }
+}
+
+export function renderInsights(container, insights, onSelectNetwork) {
+    container.replaceChildren()
+
+    if (!insights || typeof insights !== 'object') {
+        container.hidden = true
+        return
+    }
+
+    const sections = []
+    const number = (value) => Number(value ?? 0)
+    const percent = (value) => `${(number(value) * 100).toFixed(1)}%`
+
+    const section = (title, items, interactive) => {
+        if (items.length === 0) {
+            return
+        }
+
+        const wrapper = el('div', 'network-explorer__insight')
+        wrapper.append(el('h3', 'network-explorer__insight-title', title))
+
+        const list = el('ul', 'network-explorer__chips')
+
+        for (const item of items) {
+            const chip = el('li', 'network-explorer__chip')
+
+            if (interactive) {
+                const button = el('button', 'network-explorer__insight-link', item.label)
+                button.type = 'button'
+                button.addEventListener('click', () => onSelectNetwork(item.id))
+                chip.append(button)
+            } else {
+                chip.textContent = item.label
+            }
+
+            list.append(chip)
+        }
+
+        wrapper.append(list)
+        sections.push(wrapper)
+    }
+
+    const referrers = Array.isArray(insights.top_referrers) ? insights.top_referrers : []
+    section('Top referrers', referrers.slice(0, 5).map((entry) => ({
+        label: `${entry.id} · ${number(entry.direct)} direct · ${number(entry.downstream)} downstream`,
+    })))
+
+    const networks = Array.isArray(insights.biggest_networks) ? insights.biggest_networks : []
+    section('Biggest networks', networks.slice(0, 5).map((entry) => ({
+        id: entry.id,
+        label: `Network ${entry.id} · ${number(entry.size)} people`,
+    })), typeof onSelectNetwork === 'function')
+
+    const bursts = Array.isArray(insights.bursts) ? insights.bursts : []
+    section(`Referral bursts (${number(insights.burst_window_hours)}h)`, bursts.slice(0, 5).map((entry) => ({
+        label: `${entry.id} · ${number(entry.count)} signups`,
+    })))
+
+    const rates = []
+
+    if (insights.signup_to_referral) {
+        const seconds = number(insights.signup_to_referral.average_seconds)
+        rates.push({ label: `Average signup to referral: ${(seconds / 3600).toFixed(1)}h` })
+    }
+
+    if (insights.self_referral) {
+        rates.push({ label: `Self-referrals: ${number(insights.self_referral.count)} (${percent(insights.self_referral.rate)})` })
+    }
+
+    if (insights.shared_entity) {
+        rates.push({ label: `On shared details: ${number(insights.shared_entity.count)} (${percent(insights.shared_entity.rate)})` })
+    }
+
+    section('Rates', rates)
+
+    if (sections.length === 0) {
+        container.hidden = true
+        return
+    }
+
+    container.append(...sections)
+    container.hidden = false
 }
 
 export function renderNetworkCards(container, networks, onSelect) {

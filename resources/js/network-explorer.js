@@ -14,6 +14,7 @@ import {
     createTooltip,
     el,
     injectStyles,
+    renderInsights,
     renderNetworkCards,
 } from './lib/ui.js'
 import { createWebGLRenderer, isWebGLAvailable } from './lib/webgl-renderer.js'
@@ -124,6 +125,9 @@ export default function mount({ host, props }) {
     const status = el('p', 'network-explorer__status', 'Loading overview…')
     status.setAttribute('aria-live', 'polite')
 
+    const insightsPanel = el('div', 'network-explorer__insights')
+    insightsPanel.hidden = true
+
     const cards = el('div', 'network-explorer__cards')
     cards.hidden = configuration.kind !== 'referral-explorer'
 
@@ -136,7 +140,7 @@ export default function mount({ host, props }) {
     const legendRow = el('div', 'network-explorer__legend')
     const note = el('p', 'network-explorer__note')
 
-    root.append(toolbar, badges, status, cards, stage, legendRow, note)
+    root.append(toolbar, badges, status, insightsPanel, cards, stage, legendRow, note)
 
     host.append(root)
 
@@ -402,6 +406,8 @@ export default function mount({ host, props }) {
         }
 
         if (configuration.kind === 'entity-map') {
+            insightsPanel.hidden = true
+
             const totals = overview.entity_map?.totals ?? {}
             setStats([
                 ['clusters', totals.clusters ?? 0],
@@ -424,6 +430,7 @@ export default function mount({ host, props }) {
 
             status.textContent = 'Loading rings…'
             status.hidden = false
+            insightsPanel.hidden = true
             void loadClusterBatch()
 
             return
@@ -434,6 +441,13 @@ export default function mount({ host, props }) {
             ['networks', totals.networks ?? 0],
             ['users', totals.users ?? 0],
         ])
+
+        renderInsights(insightsPanel, overview.referral?.insights, (networkId) => {
+            const networks = Array.isArray(overview.referral?.networks) ? overview.referral.networks : []
+            const match = networks.find((network) => String(network.id) === String(networkId))
+
+            selectNetwork(match ?? { id: networkId })
+        })
 
         renderNetworkCards(cards, overview.referral?.networks ?? [], (network) => {
             selectNetwork(network)
@@ -549,6 +563,7 @@ export default function mount({ host, props }) {
             const scene = buildReferralScene(payload, configuration.thresholds)
 
             cards.hidden = true
+            insightsPanel.hidden = true
             stage.hidden = false
             backButton.hidden = false
             ensureRenderer(scene)
