@@ -85,6 +85,30 @@ BASE_URL=http://127.0.0.1:8000 NETWORK=<id> PERSON=<id> VUS=25 DURATION=3m \
     k6 run benchmarks/k6/load.js
 ```
 
+## One million users on SQLite
+
+The committed run used 1,000,000 users, 10,000,000 follow edges and 2,000,000
+match-player rows on SQLite (`benchmarks/RESULTS.md` has the full table):
+
+| Endpoint | Cold p50 | Cold p95 | Cached p95 | Queries | gzip |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| overview | 0.9 | 7.4 | 0.3 | 5 | 709 B |
+| open-network | 41.1 | 41.6 | 0.7 | 3 | 34.6 KB |
+| follow-overview | 0.7 | 1.0 | 0.3 | 3 | 428 B |
+| ego-network | 14.0 | 14.6 | 0.4 | 5 | 9.3 KB |
+| shared-overview | 223.5 | 236.8 | 0.4 | 3 | 8.6 KB |
+| shared-group | 1.1 | 1.2 | 0.3 | 3 | 843 B |
+| search | 23.6 | 25.0 | 0.3 | 4 | 249 B |
+
+Full rebuilds: referrals 3m06s, follows 4m23s (10M edges), co-play 1m09s. The
+1% incremental rebuild took 2m14s. Every budget passed. Two cold misses found
+at this size — the ego network at 3.2s and the follow overview at 1.0s — are
+fixed by the hub-expansion cap and the per-community member scan above.
+
+A full 50-edges-per-user shape is what the 10M workflow runs; it is the same
+code path with a bigger edge count, so the local run keeps the shape honest
+without spending hours rebuilding on a laptop.
+
 ## The 10M run
 
 The full run does not belong on a laptop or the normal CI job. Dispatch
