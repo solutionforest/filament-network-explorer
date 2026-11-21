@@ -13,7 +13,7 @@ use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
 uses(RefreshDatabase::class);
 
 it('creates every read model table', function (): void {
-    foreach (['entity_clusters', 'entity_cluster_members', 'entity_links', 'entity_attribute_links', 'referral_closure', 'referral_stats'] as $table) {
+    foreach (['entity_clusters', 'entity_cluster_members', 'entity_links', 'entity_attribute_links', 'referral_closure', 'referral_stats', 'network_graph_nodes', 'network_graph_networks', 'network_graph_meta', 'network_graph_insights'] as $table) {
         expect(Schema::hasTable($table))->toBeTrue("Expected table [{$table}] to exist.");
     }
 });

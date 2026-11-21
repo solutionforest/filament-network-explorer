@@ -47,6 +47,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Referral explorer graph
+    |--------------------------------------------------------------------------
+    |
+    | The graph the referral explorer reads. The bundled default is `referrals`
+    | (the imported read model). Registering your own `tree` graph with a model
+    | replaces it by name; register under another name and point this at it.
+    |
+    */
+    'referral_graph' => 'referrals',
+
+    /*
+    |--------------------------------------------------------------------------
     | Read model tables
     |--------------------------------------------------------------------------
     |
@@ -61,6 +73,47 @@ return [
         'entity_attribute_links' => 'entity_attribute_links',
         'referral_closure' => 'referral_closure',
         'referral_stats' => 'referral_stats',
+        'graph_nodes' => 'network_graph_nodes',
+        'graph_networks' => 'network_graph_networks',
+        'graph_meta' => 'network_graph_meta',
+        'graph_insights' => 'network_graph_insights',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Rebuild
+    |--------------------------------------------------------------------------
+    |
+    | Model-bound tree graphs are rebuilt from the application's own table.
+    | `chunk` controls the model scan size. Networks smaller than
+    | `min_network_size` are not summarised (their nodes are still stored).
+    | `incremental_limit` is the number of changed nodes above which an
+    | incremental run falls back to a full rebuild (10 000 works on every
+    | supported engine, including SQLite's bound-parameter limit). The optional closure table
+    | is never required by these graphs.
+    |
+    */
+    'rebuild' => [
+        'chunk' => 1000,
+        'min_network_size' => 2,
+        'incremental_limit' => 10000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Referral insights
+    |--------------------------------------------------------------------------
+    |
+    | Server-side insights are computed during a rebuild and cached next to the
+    | read model. A referral burst is the largest number of signups one referrer
+    | gained inside `burst_window_hours`; only referrers with at least
+    | `burst_min_signups` are reported.
+    |
+    */
+    'insights' => [
+        'top' => 10,
+        'burst_window_hours' => 24,
+        'burst_min_signups' => 3,
     ],
 
     /*

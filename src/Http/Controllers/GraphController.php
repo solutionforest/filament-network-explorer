@@ -37,7 +37,7 @@ final class GraphController
 
         $scope = $this->scope();
         $payload = $this->resolve(
-            $this->cacheKey('overview', 'overview', $this->graphs->revisionFor('referrals', 'shared-attributes')),
+            $this->cacheKey($this->config->referralGraph(), 'overview', $this->overviewRevision()),
             fn (): GraphPayload => $this->payloads->overview($scope, $this->redact()),
         );
 
@@ -82,10 +82,23 @@ final class GraphController
     {
         $this->authorizeRequest();
 
+        $redact = $this->redact();
         $scope = $this->scope();
+        $networkId = $network;
+
+        if ($redact) {
+            $resolved = $this->codec->resolve($network);
+
+            if ($resolved === null) {
+                abort(404);
+            }
+
+            $networkId = $resolved;
+        }
+
         $payload = $this->resolve(
-            $this->cacheKey('referrals', 'network:'.$network, $this->graphs->revision('referrals')),
-            fn (): ?GraphPayload => $this->payloads->network($network, $scope, $this->redact()),
+            $this->cacheKey($this->config->referralGraph(), 'network:'.$networkId, $this->graphs->revision($this->config->referralGraph())),
+            fn (): ?GraphPayload => $this->payloads->network($networkId, $scope, $redact),
         );
 
         if (! $payload instanceof GraphPayload) {
@@ -193,6 +206,19 @@ final class GraphController
         if ($ability !== null && Gate::denies($ability)) {
             abort(403);
         }
+    }
+
+    private function overviewRevision(): string
+    {
+        $graphs = [];
+
+        foreach ([$this->config->referralGraph(), 'shared-attributes'] as $name) {
+            if ($this->graphs->has($name)) {
+                $graphs[] = $name;
+            }
+        }
+
+        return $this->graphs->revisionFor(...$graphs);
     }
 
     private function cacheKey(string $graph, string $variant, string $revision): GraphCacheKey

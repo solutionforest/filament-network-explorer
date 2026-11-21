@@ -48,4 +48,17 @@ final class TreeGraphBuilder
 
         return $this->apply($this->definition()->with(parentKey: $key));
     }
+
+    /**
+     * The column holding the signup time, used by the timing insights.
+     * Defaults to `created_at` when the column exists.
+     */
+    public function signupKey(string $key): static
+    {
+        if (trim($key) === '') {
+            throw new InvalidArgumentException('Tree graph signup key must not be empty.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['signup_key' => $key]));
+    }
 }

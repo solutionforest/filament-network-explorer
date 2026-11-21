@@ -41,6 +41,10 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
                 '2026_11_20_000004_create_referral_closure_table',
                 '2026_11_20_000005_create_referral_stats_table',
                 '2026_11_20_000006_create_entity_attribute_links_table',
+                '2026_11_21_000007_create_network_graph_nodes_table',
+                '2026_11_21_000008_create_network_graph_networks_table',
+                '2026_11_21_000009_create_network_graph_meta_table',
+                '2026_11_21_000010_create_network_graph_insights_table',
             ])
             ->runsMigrations()
             ->hasCommands([

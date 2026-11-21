@@ -140,12 +140,18 @@ it('redacts and handles identifiers on the client panel', function (): void {
     $this->getJson('/client/network-explorer/clusters/demo-cluster-1')->assertNotFound();
     $this->getJson('/client/network-explorer/entities/demo-entity-a/attributes')->assertNotFound();
 
-    $overview->assertJsonPath('referral.networks.0.id', 'demo-network-1');
+    $networkId = $overview->json('referral.networks.0.id');
 
-    $network = $this->getJson('/client/network-explorer/networks/demo-network-1');
+    expect($networkId)->toBeString()
+        ->and($networkId)->toStartWith('handle-');
 
-    $network->assertOk()
-        ->assertJsonPath('summary.id', 'demo-network-1');
+    $network = $this->getJson('/client/network-explorer/networks/'.$networkId);
+
+    $network->assertOk();
+
+    expect($network->json('summary.id'))->toStartWith('handle-');
+
+    $this->getJson('/client/network-explorer/networks/demo-network-1')->assertNotFound();
 
     expect($network->json('nodes.0.id'))->toStartWith('redacted-');
 

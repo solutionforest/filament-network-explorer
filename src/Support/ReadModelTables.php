@@ -13,5 +13,9 @@ final readonly class ReadModelTables
         public string $entityAttributeLinks = 'entity_attribute_links',
         public string $referralClosure = 'referral_closure',
         public string $referralStats = 'referral_stats',
+        public string $graphNodes = 'network_graph_nodes',
+        public string $graphNetworks = 'network_graph_networks',
+        public string $graphMeta = 'network_graph_meta',
+        public string $graphInsights = 'network_graph_insights',
     ) {}
 }

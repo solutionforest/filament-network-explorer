@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Http\Payload;
 
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphInsightSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
@@ -16,6 +17,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 
 /**
@@ -30,7 +32,7 @@ final class GraphPayloadFactory
 {
     public function __construct(
         private readonly EntityGraphSource $entities,
-        private readonly ReferralGraphSource $referrals,
+        private readonly GraphManager $graphs,
         private readonly GraphSearch $search,
         private readonly ClientIdCodec $codec,
     ) {}
@@ -39,7 +41,7 @@ final class GraphPayloadFactory
     {
         return md5(implode('|', [
             $this->entities->revision(),
-            $this->referrals->revision(),
+            $this->referrals()->revision(),
             $this->search->revision(),
         ]));
     }
@@ -59,7 +61,7 @@ final class GraphPayloadFactory
         $networks = [];
         $userTotal = 0;
 
-        foreach ($this->referrals->networks($scope) as $network) {
+        foreach ($this->referrals()->networks($scope) as $network) {
             $networks[] = $this->referralSummary($network, $redact);
             $userTotal += $network->size;
         }
@@ -85,6 +87,12 @@ final class GraphPayloadFactory
             ],
         ];
 
+        $insights = $this->insights($redact);
+
+        if ($insights !== null) {
+            $data['referral']['insights'] = $insights;
+        }
+
         return $this->payload($data);
     }
 
@@ -107,7 +115,7 @@ final class GraphPayloadFactory
 
     public function network(string $networkId, GraphScope $scope, bool $redact): ?GraphPayload
     {
-        $network = $this->referrals->network($networkId, $scope);
+        $network = $this->referrals()->network($networkId, $scope);
 
         if (! $network instanceof ReferralNetwork) {
             return null;
@@ -315,6 +323,10 @@ final class GraphPayloadFactory
             $data['self'] = true;
         }
 
+        if ($node->inCycle) {
+            $data['cycle'] = true;
+        }
+
         if ($node->position instanceof Coordinates) {
             $data['pos'] = [$node->position->x, $node->position->y, $node->position->z];
         }
@@ -328,10 +340,10 @@ final class GraphPayloadFactory
     private function referralSummary(ReferralNetworkSummary $network, bool $redact): array
     {
         $data = [
-            // Network ids are aggregate grouping keys, not personal data; the
-            // client explorer needs them to fetch a network by id. User roots
-            // and node ids remain redacted.
-            'id' => $network->id,
+            // Client mode always ships a reversible handle, never the raw id:
+            // a model-bound network id is a root user id, so it must not leak.
+            // The controller resolves the handle for the detail fetch.
+            'id' => $redact ? $this->codec->handle($network->id) : $network->id,
             'size' => $network->size,
             'roots' => $this->redactList($network->rootIds, $redact),
         ];
@@ -352,6 +364,10 @@ final class GraphPayloadFactory
             $data['self_ref'] = $network->selfReferralCount;
         }
 
+        if ($network->cycleCount > 0) {
+            $data['cycle'] = $network->cycleCount;
+        }
+
         if ($network->onEntityCount > 0) {
             $data['on_entity'] = $network->onEntityCount;
         }
@@ -368,8 +384,9 @@ final class GraphPayloadFactory
             ! $redact => $result->id,
             // Entity results must be fetchable by the client detail endpoint.
             $result->type === 'entity' => $this->codec->handle($result->id),
-            // Network ids are aggregate keys used for fetching; keep them raw.
-            $result->type === 'network' => $result->id,
+            // Network ids are movable through the same opaque handle as a
+            // network summary, so a client can still open a search hit.
+            $result->type === 'network' => $this->codec->handle($result->id),
             default => $this->redactId($result->id, true),
         };
 
@@ -393,7 +410,7 @@ final class GraphPayloadFactory
      */
     private function leaderboards(bool $redact): array
     {
-        $leaderboards = $this->referrals->leaderboards(15);
+        $leaderboards = $this->referrals()->leaderboards(15);
 
         if (! $redact) {
             return $leaderboards;
@@ -434,5 +451,96 @@ final class GraphPayloadFactory
         }
 
         return $result;
+    }
+
+    private function referrals(): ReferralGraphSource
+    {
+        return $this->graphs->referralSource();
+    }
+
+    /**
+     * Cached referral insights, with personal ids redacted in client mode.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function insights(bool $redact): ?array
+    {
+        $source = $this->referrals();
+
+        if (! $source instanceof GraphInsightSource) {
+            return null;
+        }
+
+        $data = $source->insights()->toArray();
+
+        if (! $redact) {
+            return $data;
+        }
+
+        $data['top_referrers'] = $this->redactEntries($data['top_referrers'] ?? []);
+        $data['bursts'] = $this->redactEntries($data['bursts'] ?? []);
+        $data['biggest_networks'] = $this->handleEntries($data['biggest_networks'] ?? []);
+
+        return $data;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function handleEntries(mixed $entries): array
+    {
+        if (! is_array($entries)) {
+            return [];
+        }
+
+        $handled = [];
+
+        foreach ($entries as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+
+            $data = [];
+
+            foreach ($entry as $key => $value) {
+                $data[(string) $key] = $key === 'id' && is_string($value)
+                    ? $this->codec->handle($value)
+                    : $value;
+            }
+
+            $handled[] = $data;
+        }
+
+        return $handled;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function redactEntries(mixed $entries): array
+    {
+        if (! is_array($entries)) {
+            return [];
+        }
+
+        $redacted = [];
+
+        foreach ($entries as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+
+            $data = [];
+
+            foreach ($entry as $key => $value) {
+                $data[(string) $key] = $key === 'id' && is_string($value)
+                    ? $this->redactId($value, true)
+                    : $value;
+            }
+
+            $redacted[] = $data;
+        }
+
+        return $redacted;
     }
 }

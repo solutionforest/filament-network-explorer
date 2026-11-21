@@ -44,7 +44,7 @@ final readonly class ReadModelGraphSource implements GraphSource
             );
     }
 
-    public function rebuild(GraphDefinition $graph): GraphRebuildResult
+    public function rebuild(GraphDefinition $graph, bool $full = false): GraphRebuildResult
     {
         return new GraphRebuildResult(
             graph: $graph->name,

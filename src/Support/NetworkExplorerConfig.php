@@ -48,6 +48,44 @@ final readonly class NetworkExplorerConfig
         return $names;
     }
 
+    /**
+     * The graph the referral explorer reads.
+     */
+    public function referralGraph(): string
+    {
+        return $this->toString($this->value('referral_graph', 'referrals'), 'referrals');
+    }
+
+    public function rebuildChunk(): int
+    {
+        return max(1, $this->toInt($this->value('rebuild.chunk', 1000), 1000));
+    }
+
+    public function minNetworkSize(): int
+    {
+        return max(1, $this->toInt($this->value('rebuild.min_network_size', 2), 2));
+    }
+
+    public function incrementalLimit(): int
+    {
+        return max(1, $this->toInt($this->value('rebuild.incremental_limit', 10000), 10000));
+    }
+
+    public function insightLimit(): int
+    {
+        return max(1, $this->toInt($this->value('insights.top', 10), 10));
+    }
+
+    public function burstWindowHours(): int
+    {
+        return max(1, $this->toInt($this->value('insights.burst_window_hours', 24), 24));
+    }
+
+    public function burstMinSignups(): int
+    {
+        return max(2, $this->toInt($this->value('insights.burst_min_signups', 3), 3));
+    }
+
     public function sharedAttributeThreshold(): int
     {
         return $this->toInt($this->value('shared_attribute_threshold', 2), 2);
@@ -125,6 +163,10 @@ final readonly class NetworkExplorerConfig
             entityAttributeLinks: $this->tableName($tables, 'entity_attribute_links', $defaults->entityAttributeLinks),
             referralClosure: $this->tableName($tables, 'referral_closure', $defaults->referralClosure),
             referralStats: $this->tableName($tables, 'referral_stats', $defaults->referralStats),
+            graphNodes: $this->tableName($tables, 'graph_nodes', $defaults->graphNodes),
+            graphNetworks: $this->tableName($tables, 'graph_networks', $defaults->graphNetworks),
+            graphMeta: $this->tableName($tables, 'graph_meta', $defaults->graphMeta),
+            graphInsights: $this->tableName($tables, 'graph_insights', $defaults->graphInsights),
         );
     }
 

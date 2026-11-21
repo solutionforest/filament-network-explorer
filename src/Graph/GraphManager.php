@@ -11,10 +11,13 @@ use InvalidArgumentException;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
+use SolutionForest\FilamentNetworkExplorer\Sources\ModelTreeGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\NullGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
  * Registry and driver manager for named graphs.
@@ -143,6 +146,15 @@ final class GraphManager
             return $source;
         }
 
+        if ($definition->kindName() === GraphKind::Tree->value
+            && $definition->model !== null
+            && $definition->parentKey !== null) {
+            $source = $this->container->make(ModelTreeGraphSource::class, ['graph' => $definition]);
+            $this->sources[$graph] = $source;
+
+            return $source;
+        }
+
         if ($definition->stringOption('read_model') !== null) {
             return $this->container->make(ReadModelGraphSource::class);
         }
@@ -173,13 +185,36 @@ final class GraphManager
     }
 
     /**
+     * The referral source used by the explorer.
+     *
+     * When the configured referral graph resolves to a source that implements
+     * `ReferralGraphSource` (a model-bound tree graph does), it is used.
+     * Otherwise the bundled read-model binding answers, which keeps the
+     * imported explorer working unchanged.
+     */
+    public function referralSource(): ReferralGraphSource
+    {
+        $name = $this->container->make(NetworkExplorerConfig::class)->referralGraph();
+
+        if ($this->has($name)) {
+            $source = $this->source($name);
+
+            if ($source instanceof ReferralGraphSource) {
+                return $source;
+            }
+        }
+
+        return $this->container->make(ReferralGraphSource::class);
+    }
+
+    /**
      * Rebuild one graph, invalidate its cache and announce the result.
      */
-    public function rebuild(string $graph): GraphRebuildResult
+    public function rebuild(string $graph, bool $full = false): GraphRebuildResult
     {
         $definition = $this->get($graph);
         $started = hrtime(true);
-        $result = $this->source($graph)->rebuild($definition);
+        $result = $this->source($graph)->rebuild($definition, $full);
 
         $this->revisions()->bump($graph);
         $this->revisions()->bump();

@@ -15,6 +15,8 @@ final class User extends Authenticatable implements HasName
 
     public function getFilamentName(): string
     {
-        return (string) ($this->getAttribute('name') ?? 'Test User');
+        $name = $this->getAttribute('name');
+
+        return is_string($name) ? $name : 'Test User';
     }
 }
