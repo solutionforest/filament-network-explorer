@@ -107,7 +107,10 @@ final class NetworkExplorerPlugin implements Plugin
             $panel->pages($pages);
         }
 
-        $panel->authenticatedRoutes(static function (Panel $panel): void {
+        // Tenant routes resolve the current tenant (and the `{tenant}` prefix) so
+        // cache keys and graph scopes are tenant-aware; without tenancy they are
+        // plain authenticated routes.
+        $panel->authenticatedTenantRoutes(static function (Panel $panel): void {
             Route::prefix('network-explorer')
                 ->middleware('auth:'.$panel->getAuthGuard())
                 ->name('network-explorer.')
@@ -116,7 +119,7 @@ final class NetworkExplorerPlugin implements Plugin
                     Route::get('clusters/{cluster}', [GraphController::class, 'cluster'])->name('clusters.show');
                     Route::get('networks/{network}', [GraphController::class, 'network'])->name('networks.show');
                     Route::get('entities/{entity}/attributes', [GraphController::class, 'entityAttributes'])->name('entities.attributes');
-                    Route::get('search', [GraphController::class, 'search'])->name('search');
+                    Route::get('search', [GraphController::class, 'search'])->middleware('throttle:60,1')->name('search');
                     Route::get('follows/overview', [GraphController::class, 'followOverview'])->name('follows.overview');
                     Route::get('follows/people/{person}/ego', [GraphController::class, 'followEgo'])->name('follows.ego');
                     Route::get('shared/overview', [GraphController::class, 'sharedOverview'])->name('shared.overview');

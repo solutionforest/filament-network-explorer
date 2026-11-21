@@ -225,7 +225,8 @@ it('redacts personal insight ids in client mode', function (): void {
 
     expect($insightPayload)->toBeArray()
         ->and($insightPayload['top_referrers'][0]['id'] ?? null)->not->toBe('1')
-        ->and($insightPayload['biggest_networks'][0]['id'] ?? null)->toStartWith('handle-');
+        ->and($insightPayload['biggest_networks'][0]['id'] ?? null)->toStartWith('handle-')
+        ->and($insightPayload['biggest_networks'][0]['root'] ?? null)->toStartWith('redacted-');
 });
 
 it('rebuilds only the networks touched since the previous run', function (): void {

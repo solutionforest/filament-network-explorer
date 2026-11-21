@@ -197,6 +197,8 @@ it('serves the shared overview and group endpoints', function (): void {
 
     rebuildShared();
 
+    config()->set('network-explorer.views.shared_explorer', true);
+
     $overview = $this->getJson('/admin/network-explorer/shared/overview');
 
     $overview->assertOk()
@@ -228,6 +230,8 @@ it('redacts and resolves client identifiers on the shared explorer', function ()
     $this->actingAs(new User);
 
     rebuildShared();
+
+    config()->set('network-explorer.views.shared_explorer', true);
 
     $overview = $this->getJson('/client/network-explorer/shared/overview');
 

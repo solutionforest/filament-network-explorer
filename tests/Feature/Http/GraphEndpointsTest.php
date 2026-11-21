@@ -186,11 +186,7 @@ it('serves ETag and answers conditional requests with 304', function (): void {
     $etag = $response->headers->get('ETag');
 
     expect($etag)->toBeString()->not->toBe('')
-        ->and($response->headers->get('Cache-Control'))->toContain('max-age=120');
-
-    $client = $this->getJson('/client/network-explorer/overview');
-
-    expect($client->headers->get('Cache-Control'))->toContain('max-age=300');
+        ->and($response->headers->get('Cache-Control'))->toContain('no-cache');
 
     $this->withHeaders(['If-None-Match' => $etag])
         ->getJson('/admin/network-explorer/overview')

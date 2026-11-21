@@ -202,6 +202,8 @@ it('serves the following overview and ego endpoints', function (): void {
     config()->set('network-explorer.follow.ego.fanout', 50);
     rebuildFollows();
 
+    config()->set('network-explorer.views.follow_explorer', true);
+
     $overview = $this->getJson('/admin/network-explorer/follows/overview');
 
     $overview->assertOk()
@@ -234,6 +236,14 @@ it('serves the following overview and ego endpoints', function (): void {
 
     expect($edgeCount)->toBeGreaterThanOrEqual(6);
 
+    $this->getJson('/admin/network-explorer/follows/people/5/ego?hops=3')
+        ->assertOk()
+        ->assertJsonPath('ego.hops', 3);
+
+    $this->getJson('/admin/network-explorer/follows/people/5/ego?hops=50')
+        ->assertOk()
+        ->assertJsonPath('ego.hops', 4);
+
     $this->getJson('/admin/network-explorer/follows/people/missing/ego')->assertNotFound();
 });
 
@@ -242,6 +252,8 @@ it('redacts and resolves client identifiers on the following explorer', function
     rebuildFollows();
 
     $this->actingAs(new User);
+
+    config()->set('network-explorer.views.follow_explorer', true);
 
     $overview = $this->getJson('/client/network-explorer/follows/overview');
 

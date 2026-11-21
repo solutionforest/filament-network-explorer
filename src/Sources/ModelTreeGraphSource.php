@@ -18,6 +18,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Sources\ModelTree\TreeRebuilder;
+use SolutionForest\FilamentNetworkExplorer\Support\Like;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -69,7 +70,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
             ->orderBy('network_id');
 
         if ($scope->search !== null && $scope->search !== '') {
-            $query->where('network_id', 'like', '%'.$scope->search.'%');
+            Like::where($query, 'network_id', Like::contains($scope->search));
         }
 
         $rows = $query
@@ -127,7 +128,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
             ->where('network_id', $networkId);
 
         if ($scope->search !== null && $scope->search !== '') {
-            $query->where('node_id', 'like', '%'.$scope->search.'%');
+            Like::where($query, 'node_id', Like::contains($scope->search));
         }
 
         $rows = $query

@@ -12,6 +12,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralEdge;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
+use SolutionForest\FilamentNetworkExplorer\Support\Like;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -53,7 +54,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             ->orderBy('network_id');
 
         if ($scope->search !== null && $scope->search !== '') {
-            $query->where('network_id', 'like', '%'.$scope->search.'%');
+            Like::where($query, 'network_id', Like::contains($scope->search));
         }
 
         $rows = $query
@@ -114,7 +115,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             ->where('ancestor_id', $rootId);
 
         if ($scope->search !== null && $scope->search !== '') {
-            $query->where('descendant_id', 'like', '%'.$scope->search.'%');
+            Like::where($query, 'descendant_id', Like::contains($scope->search));
         }
 
         $rows = $query
@@ -387,7 +388,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             ->where('network_id', $networkId);
 
         if ($scope->search !== null && $scope->search !== '') {
-            $query->where('descendant_id', 'like', '%'.$scope->search.'%');
+            Like::where($query, 'descendant_id', Like::contains($scope->search));
         }
 
         $rows = $query

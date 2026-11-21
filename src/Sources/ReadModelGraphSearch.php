@@ -13,6 +13,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
+use SolutionForest\FilamentNetworkExplorer\Support\Like;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -36,7 +37,7 @@ final class ReadModelGraphSearch implements GraphSearch
         }
 
         $limit = max(1, min(100, $limit));
-        $like = '%'.$term.'%';
+        $like = Like::contains($term);
 
         $results = [];
         $seen = [];
@@ -71,7 +72,7 @@ final class ReadModelGraphSearch implements GraphSearch
             }
         }
 
-        foreach ($this->userMatches($like, $limit, $includeSensitive) as $result) {
+        foreach ($this->userMatches($like, strtolower($term), $limit, $includeSensitive) as $result) {
             $key = $result->type.':'.$result->id;
 
             if (isset($seen[$key])) {
@@ -140,6 +141,7 @@ final class ReadModelGraphSearch implements GraphSearch
             $tables->entityClusterMembers,
             $tables->referralStats,
             $tables->referralClosure,
+            $tables->graphNodes,
         );
     }
 
@@ -163,15 +165,15 @@ final class ReadModelGraphSearch implements GraphSearch
             $query
                 ->addSelect('fingerprint')
                 ->where(function (Builder $query) use ($like): void {
-                    $query->where('entity_id', 'like', $like)
-                        ->orWhere('fingerprint', 'like', $like)
-                        ->orWhere('model', 'like', $like)
-                        ->orWhere('attributes', 'like', $like);
+                    Like::where($query, 'entity_id', $like);
+                    Like::orWhere($query, 'fingerprint', $like);
+                    Like::orWhere($query, 'model', $like);
+                    Like::orWhere($query, 'attributes', $like);
                 });
         } else {
             $query->where(function (Builder $query) use ($like): void {
-                $query->where('model', 'like', $like)
-                    ->orWhere('os', 'like', $like);
+                Like::where($query, 'model', $like);
+                Like::orWhere($query, 'os', $like);
             });
         }
 
@@ -216,8 +218,8 @@ final class ReadModelGraphSearch implements GraphSearch
         $rows = DB::table($table)
             ->select('network_id')
             ->where(function (Builder $query) use ($like): void {
-                $query->where('network_id', 'like', $like)
-                    ->orWhere('root_id', 'like', $like);
+                Like::where($query, 'network_id', $like);
+                Like::orWhere($query, 'root_id', $like);
             })
             ->orderByDesc('size')
             ->limit($limit)
@@ -277,14 +279,15 @@ final class ReadModelGraphSearch implements GraphSearch
             return [];
         }
 
-        $prefix = $this->escapeLike($term).'%';
+        $prefix = Like::prefix($term);
 
         $query = DB::table($tables->graphNodes)
             ->select('node_id', 'network_id')
             ->whereIn('graph', $graphs)
-            ->where('node_id', 'like', $prefix)
             ->orderBy('node_id')
             ->limit($limit);
+
+        Like::where($query, 'node_id', $prefix);
 
         $results = [];
 
@@ -309,15 +312,10 @@ final class ReadModelGraphSearch implements GraphSearch
         return $results;
     }
 
-    private function escapeLike(string $term): string
-    {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
-    }
-
     /**
      * @return list<SearchResult>
      */
-    private function userMatches(string $like, int $limit, bool $includeSensitive): array
+    private function userMatches(string $like, string $needle, int $limit, bool $includeSensitive): array
     {
         if (! $includeSensitive) {
             return [];
@@ -329,13 +327,11 @@ final class ReadModelGraphSearch implements GraphSearch
             return [];
         }
 
-        $needle = strtolower(trim($like, '%'));
-
         $rows = DB::table($table)
             ->select('ancestor_id', 'descendant_id', 'network_id')
             ->where(function (Builder $query) use ($like): void {
-                $query->where('ancestor_id', 'like', $like)
-                    ->orWhere('descendant_id', 'like', $like);
+                Like::where($query, 'ancestor_id', $like);
+                Like::orWhere($query, 'descendant_id', $like);
             })
             ->orderBy('descendant_id')
             ->limit($limit)
