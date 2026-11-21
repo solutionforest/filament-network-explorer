@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Workbench\Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
 use Workbench\App\Models\User;
 
 final class DatabaseSeeder extends Seeder
@@ -21,6 +20,6 @@ final class DatabaseSeeder extends Seeder
             ],
         );
 
-        app(DemoGraphSeeder::class)->run();
+        app(ShowcaseGraphSeeder::class)->run();
     }
 }
