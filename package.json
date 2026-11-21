@@ -6,7 +6,8 @@
     "scripts": {
         "build": "node build.mjs",
         "test": "node --test \"tests/js/*.test.mjs\"",
-        "docs:capture": "node docs/capture.mjs"
+        "docs:capture": "node docs/capture.mjs",
+        "docs:images": "node docs/build-images.mjs"
     },
     "devDependencies": {
         "esbuild": "^0.25.0",
