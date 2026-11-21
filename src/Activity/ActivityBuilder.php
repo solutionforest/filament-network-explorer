@@ -70,14 +70,6 @@ final class ActivityBuilder
     }
 
     /**
-     * Sum this column instead of counting rows (e.g. units redeemed).
-     */
-    public function quantity(string $column): self
-    {
-        return $this->apply($this->definition->with(quantityKey: $this->required('quantity column', $column)));
-    }
-
-    /**
      * Read item names from another table (`rewards.name` by `rewards.id`).
      */
     public function labels(string $table, string $key = 'id', string $column = 'name'): self

@@ -12,8 +12,6 @@ use Illuminate\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 use SolutionForest\FilamentNetworkExplorer\Activity\ActivityBuilder;
 use SolutionForest\FilamentNetworkExplorer\Activity\ActivityDefinition;
-use SolutionForest\FilamentNetworkExplorer\Activity\ActivityReport;
-use SolutionForest\FilamentNetworkExplorer\Activity\ActivityTimeline;
 use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
@@ -74,30 +72,12 @@ final class GraphManager
         $this->activities[$definition->name] = $definition;
     }
 
-    public function hasActivity(string $name): bool
-    {
-        return isset($this->activities[$name]);
-    }
-
-    public function activityDefinition(string $name): ActivityDefinition
-    {
-        return $this->activities[$name] ?? throw new InvalidArgumentException("Activity [{$name}] is not registered.");
-    }
-
     /**
      * @return list<ActivityDefinition>
      */
     public function activities(): array
     {
         return array_values($this->activities);
-    }
-
-    /**
-     * Yearly counts for one activity, optionally for a single actor.
-     */
-    public function activityReport(string $name, int $years = 5, ?string $actor = null, int $limit = 10): ActivityReport
-    {
-        return $this->container->make(ActivityTimeline::class)->report($name, $years, $actor, $limit);
     }
 
     /**

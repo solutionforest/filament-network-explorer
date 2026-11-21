@@ -10,7 +10,6 @@ use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Route;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
-use SolutionForest\FilamentNetworkExplorer\Pages\ActivityInsights;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\FollowingNetworkExplorer as ClientFollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
@@ -45,8 +44,6 @@ final class NetworkExplorerPlugin implements Plugin
     private ?bool $sharedExplorer = null;
 
     private bool $quickLookPage = true;
-
-    private bool $activityInsights = true;
 
     private string|UnitEnum|null $navigationGroup = null;
 
@@ -113,10 +110,6 @@ final class NetworkExplorerPlugin implements Plugin
             $pages[] = NetworkQuickLook::class;
         }
 
-        if ($this->activityInsights) {
-            $pages[] = ActivityInsights::class;
-        }
-
         if ($pages !== []) {
             $panel->pages($pages);
         }
@@ -160,21 +153,6 @@ final class NetworkExplorerPlugin implements Plugin
     public function hasQuickLookPage(): bool
     {
         return $this->quickLookPage;
-    }
-
-    /**
-     * The activity insights page. It only shows when an activity is registered.
-     */
-    public function activityInsights(bool $enabled = true): static
-    {
-        $this->activityInsights = $enabled;
-
-        return $this;
-    }
-
-    public function hasActivityInsights(): bool
-    {
-        return $this->activityInsights;
     }
 
     public function clientView(bool $enabled = true): static

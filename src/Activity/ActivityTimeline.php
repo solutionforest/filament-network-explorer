@@ -4,132 +4,86 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Activity;
 
-use Carbon\CarbonInterface;
-use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
 /**
- * Yearly activity counts ("how many rewards were redeemed each year").
+ * One person's activity per year ("which rewards did they redeem each year").
  *
- * Each year is one `occurred >= Jan 1 AND occurred < next Jan 1` range query
- * grouped by item. Range predicates keep `(occurred)`, `(item, occurred)` and
- * `(actor, occurred)` indexes usable on every engine, unlike `YEAR(column)`,
- * and the whole report is cached for the configured TTL.
+ * It is a single `actor = ? AND occurred >= ?` query grouped by item, with one
+ * `SUM(CASE ...)` column per year, so an `(actor, occurred)` index covers it.
  */
 final class ActivityTimeline
 {
-    public const MAX_YEARS = 20;
-
     public function __construct(
-        private readonly GraphManager $graphs,
         private readonly NetworkExplorerConfig $config,
-        private readonly CacheRepository $cache,
     ) {}
 
-    public function report(string $activity, int $years = 5, ?string $actor = null, int $limit = 10, ?CarbonInterface $until = null): ActivityReport
+    public function report(ActivityDefinition $definition, string $actor, int $years = 5): ActivityReport
     {
-        $definition = $this->graphs->activityDefinition($activity);
-        $years = max(1, min(self::MAX_YEARS, $years));
-        $limit = max(1, min(50, $limit));
-        $last = ($until ?? Carbon::now())->year;
-        $first = $last - $years + 1;
-        $actor = $actor === null || trim($actor) === '' ? null : trim($actor);
-        $ttl = $this->config->cacheTtl();
+        $last = Carbon::now()->year;
+        $range = range($last - max(1, min(20, $years)) + 1, $last);
 
-        if ($ttl <= 0) {
-            return $this->build($definition, $first, $last, $actor, $limit);
-        }
-
-        $key = 'network-explorer:activity:'.hash('xxh128', implode("\x1f", [$definition->name, $actor ?? '*', $first, $last, $limit]));
-        $cached = $this->cache->get($key);
-
-        if ($cached instanceof ActivityReport) {
-            return $cached;
-        }
-
-        $report = $this->build($definition, $first, $last, $actor, $limit);
-        $this->cache->put($key, $report, $ttl);
-
-        return $report;
-    }
-
-    private function build(ActivityDefinition $definition, int $first, int $last, ?string $actor, int $limit): ActivityReport
-    {
-        $years = range($first, $last);
-        $totals = array_fill_keys($years, ['count' => 0, 'quantity' => 0, 'actors' => 0]);
-
-        if ($definition->table === '' || ! $this->config->hasTable($definition->table)) {
-            return new ActivityReport($definition->name, $definition->title(), $actor, $years, $totals, []);
+        if ($definition->table === '' || trim($actor) === '' || ! $this->config->hasTable($definition->table)) {
+            return new ActivityReport($definition->title(), $range, []);
         }
 
         $grammar = DB::connection()->getQueryGrammar();
-        $table = $grammar->wrapTable($definition->table);
-        $item = $grammar->wrap($definition->itemKey);
-        $actorColumn = $grammar->wrap($definition->actorKey);
         $occurred = $grammar->wrap($definition->occurredKey);
-        $quantity = $definition->quantityKey === null ? 'COUNT(*)' : 'COALESCE(SUM('.$grammar->wrap($definition->quantityKey).'), 0)';
-        $where = $occurred.' >= ? AND '.$occurred.' < ?'.($actor === null ? '' : ' AND '.$actorColumn.' = ?');
+        $columns = [$grammar->wrap($definition->itemKey).' AS item'];
+        $bindings = [];
 
-        /** @var array<string, array{count: int, quantity: int, by_year: array<int, int>}> $items */
+        foreach ($range as $year) {
+            $columns[] = "SUM(CASE WHEN {$occurred} >= ? AND {$occurred} < ? THEN 1 ELSE 0 END) AS y{$year}";
+            array_push($bindings, ...self::yearBounds($year));
+        }
+
+        $rows = DB::select(
+            'SELECT '.implode(', ', $columns)
+            .' FROM '.$grammar->wrapTable($definition->table)
+            .' WHERE '.$grammar->wrap($definition->actorKey).' = ? AND '.$occurred.' >= ? AND '.$occurred.' < ?'
+            .' GROUP BY '.$grammar->wrap($definition->itemKey),
+            [...$bindings, trim($actor), self::yearBounds($range[0])[0], self::yearBounds($last)[1]],
+        );
+
         $items = [];
 
-        foreach ($years as $year) {
-            $bindings = [sprintf('%04d-01-01 00:00:00', $year), sprintf('%04d-01-01 00:00:00', $year + 1)];
-
-            if ($actor !== null) {
-                $bindings[] = $actor;
-            }
-
-            $total = DB::selectOne(
-                'SELECT COUNT(*) AS row_count, '.$quantity.' AS quantity, COUNT(DISTINCT '.$actorColumn.') AS actors FROM '.$table.' WHERE '.$where,
-                $bindings,
-            );
-
-            if (is_object($total)) {
-                $data = Row::toArray($total);
-                $totals[$year] = ['count' => Row::int($data, 'row_count'), 'quantity' => Row::int($data, 'quantity'), 'actors' => Row::int($data, 'actors')];
-            }
-
-            if ($totals[$year]['count'] === 0) {
+        foreach ($rows as $row) {
+            if (! is_object($row)) {
                 continue;
             }
 
-            $rows = DB::select(
-                'SELECT '.$item.' AS item, COUNT(*) AS row_count, '.$quantity.' AS quantity FROM '.$table.' WHERE '.$where.' GROUP BY '.$item,
-                $bindings,
-            );
+            $data = Row::toArray($row);
+            $byYear = [];
 
-            foreach ($rows as $row) {
-                if (! is_object($row)) {
-                    continue;
-                }
-
-                $data = Row::toArray($row);
-                $id = Row::id($data, 'item');
-                $items[$id] ??= ['count' => 0, 'quantity' => 0, 'by_year' => array_fill_keys($years, 0)];
-                $items[$id]['count'] += Row::int($data, 'row_count');
-                $items[$id]['quantity'] += Row::int($data, 'quantity');
-                $items[$id]['by_year'][$year] = Row::int($data, 'row_count');
+            foreach ($range as $year) {
+                $byYear[$year] = Row::int($data, 'y'.$year);
             }
+
+            $items[Row::id($data, 'item')] = $byYear;
         }
 
-        uksort($items, static fn (string $a, string $b): int => [$items[$b]['count'], $a] <=> [$items[$a]['count'], $b]);
+        uksort($items, static fn (string $a, string $b): int => [array_sum($items[$b]), $a] <=> [array_sum($items[$a]), $b]);
 
-        $top = array_slice($items, 0, $limit, true);
-        $other = array_sum(array_column(array_slice($items, $limit, null, true), 'count'));
-        $labels = $this->labels($definition, array_map('strval', array_keys($top)));
+        $labels = $this->labels($definition, array_map('strval', array_keys($items)));
         $list = [];
 
-        foreach ($top as $id => $entry) {
+        foreach ($items as $id => $byYear) {
             $id = (string) $id;
-            $list[] = ['id' => $id, 'label' => $labels[$id] ?? $id, ...$entry];
+            $list[] = ['id' => $id, 'label' => $labels[$id] ?? $id, 'by_year' => $byYear, 'count' => array_sum($byYear)];
         }
 
-        return new ActivityReport($definition->name, $definition->title(), $actor, $years, $totals, $list, $other);
+        return new ActivityReport($definition->title(), $range, $list);
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private static function yearBounds(int $year): array
+    {
+        return [sprintf('%04d-01-01 00:00:00', $year), sprintf('%04d-01-01 00:00:00', $year + 1)];
     }
 
     /**
