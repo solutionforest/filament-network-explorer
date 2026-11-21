@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources\Directed;
 
 use DateTimeInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphTableSweeper;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\ReadModelTables;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
+use SolutionForest\FilamentNetworkExplorer\Support\SqlDialect;
 use Throwable;
 
 /**
@@ -34,6 +37,8 @@ final class DirectedRebuilder
     public function __construct(
         private readonly NetworkExplorerConfig $config,
         private readonly FollowInsightCalculator $insights,
+        private readonly SqlDialect $dialect,
+        private readonly GraphTableSweeper $sweeper,
     ) {}
 
     public function rebuild(GraphDefinition $graph, bool $full = false): GraphRebuildResult
@@ -66,22 +71,22 @@ final class DirectedRebuilder
             return false;
         }
 
-        if (! Schema::hasTable($graph->pivotTable)) {
+        if (! $this->config->hasTable($graph->pivotTable)) {
             return false;
         }
 
-        return Schema::hasTable($tables->graphEdges)
-            && Schema::hasTable($tables->graphDirectedNodes)
-            && Schema::hasTable($tables->graphCommunities);
+        return $this->config->hasTable($tables->graphEdges)
+            && $this->config->hasTable($tables->graphDirectedNodes)
+            && $this->config->hasTable($tables->graphCommunities);
     }
 
     private function clear(string $graph, ReadModelTables $tables): void
     {
-        DB::table($tables->graphEdges)->where('graph', $graph)->delete();
-        DB::table($tables->graphDirectedNodes)->where('graph', $graph)->delete();
-        DB::table($tables->graphCommunities)->where('graph', $graph)->delete();
+        $this->sweeper->clear($tables->graphEdges, $graph);
+        $this->sweeper->clear($tables->graphDirectedNodes, $graph);
+        $this->sweeper->clear($tables->graphCommunities, $graph);
 
-        if (Schema::hasTable($tables->graphInsights)) {
+        if ($this->config->hasTable($tables->graphInsights)) {
             DB::table($tables->graphInsights)->where('graph', $graph)->where('key', 'follows')->delete();
         }
     }
@@ -90,45 +95,80 @@ final class DirectedRebuilder
     {
         $table = $this->config->tables()->graphEdges;
         $occurredKey = $this->occurredKey($graph);
+        $hasId = Schema::hasColumn((string) $graph->pivotTable, 'id');
         $columns = array_values(array_filter([
             $graph->pivotFrom,
             $graph->pivotTo,
             $occurredKey,
+            $hasId ? 'id' : null,
         ]));
         $chunk = $this->config->rebuildChunk();
         $now = now();
+        $pending = 0;
 
-        DB::table((string) $graph->pivotTable)
-            ->select($columns)
-            ->orderBy((string) $graph->pivotFrom)
-            ->orderBy((string) $graph->pivotTo)
-            ->chunk($chunk, function ($rows) use ($graph, $table, $occurredKey, $now): void {
-                $buffer = [];
+        $insert = function (Collection $rows) use ($graph, $table, $occurredKey, $now, &$pending): void {
+            $buffer = [];
 
-                foreach ($rows as $row) {
-                    $data = Row::toArray($row);
-                    $from = $this->idValue($data[(string) $graph->pivotFrom] ?? null);
-                    $to = $this->idValue($data[(string) $graph->pivotTo] ?? null);
-
-                    if ($from === '' || $to === '' || $from === $to) {
-                        continue;
-                    }
-
-                    $buffer[] = [
-                        'graph' => $graph->name,
-                        'from_id' => $from,
-                        'to_id' => $to,
-                        'mutual' => false,
-                        'occurred_at' => $this->timestamp($occurredKey === null ? null : ($data[$occurredKey] ?? null)),
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
+            foreach ($rows as $row) {
+                if (! is_object($row)) {
+                    continue;
                 }
 
-                if ($buffer !== []) {
-                    DB::table($table)->insertOrIgnore($buffer);
+                $data = Row::toArray($row);
+                $from = $this->idValue($data[(string) $graph->pivotFrom] ?? null);
+                $to = $this->idValue($data[(string) $graph->pivotTo] ?? null);
+
+                if ($from === '' || $to === '' || $from === $to) {
+                    continue;
                 }
-            });
+
+                $buffer[] = [
+                    'graph' => $graph->name,
+                    'from_id' => $from,
+                    'to_id' => $to,
+                    'mutual' => false,
+                    'occurred_at' => $this->timestamp($occurredKey === null ? null : ($data[$occurredKey] ?? null)),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            if ($buffer === []) {
+                return;
+            }
+
+            DB::table($table)->insertOrIgnore($buffer);
+            $pending += count($buffer);
+
+            if ($pending >= 100_000) {
+                DB::commit();
+                DB::beginTransaction();
+                $pending = 0;
+            }
+        };
+
+        // One transaction per 100k rows instead of one autocommit per 1k row
+        // statement: on MySQL the fsync dominates the load.
+        DB::beginTransaction();
+
+        try {
+            $pivot = DB::table((string) $graph->pivotTable)->select($columns);
+
+            if ($hasId) {
+                // Keyset pagination; offset pagination is quadratic on large pivots.
+                $pivot->chunkById($chunk, $insert);
+            } else {
+                $pivot->orderBy((string) $graph->pivotFrom)
+                    ->orderBy((string) $graph->pivotTo)
+                    ->chunk($chunk, $insert);
+            }
+
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
     }
 
     private function occurredKey(GraphDefinition $graph): ?string
@@ -142,7 +182,7 @@ final class DirectedRebuilder
     {
         $this->dropTemporary(self::MUTUAL);
 
-        DB::statement('CREATE TEMPORARY TABLE '.self::MUTUAL.' (from_id VARCHAR(191) NOT NULL, to_id VARCHAR(191) NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::MUTUAL.' (from_id VARCHAR(191) NOT NULL, to_id VARCHAR(191) NOT NULL)'));
         DB::statement('CREATE INDEX '.self::MUTUAL.'_pair ON '.self::MUTUAL.' (from_id, to_id)');
 
         foreach (['<', '>'] as $operator) {
@@ -169,7 +209,7 @@ final class DirectedRebuilder
     {
         $this->dropTemporary(self::DEGREE);
 
-        DB::statement('CREATE TEMPORARY TABLE '.self::DEGREE.' (node_id VARCHAR(191) NOT NULL, in_degree INTEGER NOT NULL, out_degree INTEGER NOT NULL, mutual_count INTEGER NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::DEGREE.' (node_id VARCHAR(191) NOT NULL, in_degree INTEGER NOT NULL, out_degree INTEGER NOT NULL, mutual_count INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::DEGREE.'_node ON '.self::DEGREE.' (node_id)');
 
         DB::insert(
@@ -206,11 +246,9 @@ final class DirectedRebuilder
         $sets = new UnionFind;
 
         DB::table($tables->graphEdges)
-            ->select('from_id', 'to_id')
+            ->select('id', 'from_id', 'to_id')
             ->where('graph', $graph)
-            ->orderBy('from_id')
-            ->orderBy('to_id')
-            ->chunk(5000, function ($rows) use ($sets): void {
+            ->chunkById(5000, function ($rows) use ($sets): void {
                 foreach ($rows as $row) {
                     $data = Row::toArray($row);
                     $from = Row::string($data, 'from_id');
@@ -226,7 +264,7 @@ final class DirectedRebuilder
 
         $this->dropTemporary(self::COMMUNITY);
 
-        DB::statement('CREATE TEMPORARY TABLE '.self::COMMUNITY.' (node_id VARCHAR(191) NOT NULL, community_id VARCHAR(191) NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::COMMUNITY.' (node_id VARCHAR(191) NOT NULL, community_id VARCHAR(191) NOT NULL)'));
         DB::statement('CREATE INDEX '.self::COMMUNITY.'_node ON '.self::COMMUNITY.' (node_id)');
 
         foreach ($sets->groups() as $members) {
@@ -308,7 +346,7 @@ final class DirectedRebuilder
 
     private function writeInsights(string $graph, ReadModelTables $tables): void
     {
-        if (! Schema::hasTable($tables->graphInsights)) {
+        if (! $this->config->hasTable($tables->graphInsights)) {
             return;
         }
 

@@ -35,7 +35,7 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $table = $this->config->tables()->entityClusters;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -61,7 +61,7 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $table = $this->config->tables()->entityClusters;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return null;
         }
 
@@ -81,7 +81,7 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $table = $this->config->tables()->entityClusterMembers;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -115,7 +115,7 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $table = $this->config->tables()->entityClusterMembers;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -135,7 +135,7 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $table = $this->config->tables()->entityLinks;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 

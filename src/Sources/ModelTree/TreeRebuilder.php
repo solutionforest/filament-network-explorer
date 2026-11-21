@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphTableSweeper;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 use SolutionForest\FilamentNetworkExplorer\Support\SqlDialect;
@@ -35,13 +36,14 @@ final class TreeRebuilder
         private readonly NetworkExplorerConfig $config,
         private readonly SqlDialect $dialect,
         private readonly InsightCalculator $insights,
+        private readonly GraphTableSweeper $sweeper,
     ) {}
 
     public function rebuild(GraphDefinition $graph, bool $full): GraphRebuildResult
     {
         $tables = $this->config->tables();
 
-        if ($graph->model === null || $graph->parentKey === null || ! Schema::hasTable($tables->graphNodes)) {
+        if ($graph->model === null || $graph->parentKey === null || ! $this->config->hasTable($tables->graphNodes)) {
             return new GraphRebuildResult(graph: $graph->name, revision: '');
         }
 
@@ -51,7 +53,7 @@ final class TreeRebuilder
         $keyName = $model->getKeyName();
         $parentKey = $graph->parentKey;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return new GraphRebuildResult(graph: $graph->name, revision: '');
         }
 
@@ -121,11 +123,8 @@ final class TreeRebuilder
     ): void {
         $tables = $this->config->tables();
 
-        DB::table($tables->graphNodes)->where('graph', $graph->name)->delete();
-
-        if (Schema::hasTable($tables->graphNetworks)) {
-            DB::table($tables->graphNetworks)->where('graph', $graph->name)->delete();
-        }
+        $this->sweeper->clear($tables->graphNodes, $graph->name);
+        $this->sweeper->clear($tables->graphNetworks, $graph->name);
 
         $columns = array_values(array_unique(array_filter([$keyName, $parentKey, $occurredKey])));
         $chunk = $this->config->rebuildChunk();
@@ -433,18 +432,37 @@ final class TreeRebuilder
         $nodes = $this->config->tables()->graphNodes;
         $depth = 0;
 
+        $mysql = in_array($this->dialect->driver(), ['mysql', 'mariadb'], true);
+
         while (true) {
-            DB::update(
-                'UPDATE '.$nodes.'
-                 SET depth = (SELECT f.depth + 1 FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id),
-                     network_id = (SELECT f.root_id FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id),
-                     root_id = (SELECT f.root_id FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id)
-                 WHERE graph = ?
-                   AND parent_id IN (SELECT node_id FROM '.self::FRONTIER.')
-                   AND parent_id <> node_id
-                   AND in_cycle = FALSE',
-                [$graph],
-            );
+            // MySQL cannot reopen a temporary table twice in one statement, so
+            // the frontier is joined once instead of being read by three
+            // correlated subqueries.
+            if ($mysql) {
+                DB::update(
+                    'UPDATE '.$nodes.' n
+                     JOIN '.self::FRONTIER.' f ON f.node_id = n.parent_id
+                     SET n.depth = f.depth + 1,
+                         n.network_id = f.root_id,
+                         n.root_id = f.root_id
+                     WHERE n.graph = ?
+                       AND n.parent_id <> n.node_id
+                       AND n.in_cycle = FALSE',
+                    [$graph],
+                );
+            } else {
+                DB::update(
+                    'UPDATE '.$nodes.'
+                     SET depth = (SELECT f.depth + 1 FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id),
+                         network_id = (SELECT f.root_id FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id),
+                         root_id = (SELECT f.root_id FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id)
+                     WHERE graph = ?
+                       AND parent_id IN (SELECT node_id FROM '.self::FRONTIER.')
+                       AND parent_id <> node_id
+                       AND in_cycle = FALSE',
+                    [$graph],
+                );
+            }
 
             DB::table(self::FRONTIER)->delete();
 
@@ -579,7 +597,7 @@ final class TreeRebuilder
 
         DB::table($nodes)->where('graph', $graph)->update(['on_shared_entity' => false]);
 
-        if (! Schema::hasTable($tables->entityLinks) || ! Schema::hasTable($tables->entityAttributeLinks)) {
+        if (! $this->config->hasTable($tables->entityLinks) || ! $this->config->hasTable($tables->entityAttributeLinks)) {
             return;
         }
 
@@ -626,12 +644,22 @@ final class TreeRebuilder
             [$graph, ...$childBindings],
         );
 
-        DB::update(
-            'UPDATE '.$nodes.'
-             SET direct_count = (SELECT r.add_count FROM '.self::ROLLUP.' r WHERE r.parent_id = '.$nodes.'.node_id)
-             WHERE graph = ? AND node_id IN (SELECT parent_id FROM '.self::ROLLUP.')',
-            [$graph],
-        );
+        if (in_array($this->dialect->driver(), ['mysql', 'mariadb'], true)) {
+            DB::update(
+                'UPDATE '.$nodes.' n
+                 JOIN '.self::ROLLUP.' r ON r.parent_id = n.node_id
+                 SET n.direct_count = r.add_count
+                 WHERE n.graph = ?',
+                [$graph],
+            );
+        } else {
+            DB::update(
+                'UPDATE '.$nodes.'
+                 SET direct_count = (SELECT r.add_count FROM '.self::ROLLUP.' r WHERE r.parent_id = '.$nodes.'.node_id)
+                 WHERE graph = ? AND node_id IN (SELECT parent_id FROM '.self::ROLLUP.')',
+                [$graph],
+            );
+        }
 
         $maxDepth = DB::table($nodes)->where('graph', $graph)->max('depth');
         $maxDepth = is_numeric($maxDepth) ? (int) $maxDepth : 0;
@@ -647,12 +675,22 @@ final class TreeRebuilder
                 [$graph, ...$childBindings, $depth],
             );
 
-            DB::update(
-                'UPDATE '.$nodes.'
-                 SET downstream_count = downstream_count + (SELECT r.add_count FROM '.self::ROLLUP.' r WHERE r.parent_id = '.$nodes.'.node_id)
-                 WHERE graph = ? AND node_id IN (SELECT parent_id FROM '.self::ROLLUP.')',
-                [$graph],
-            );
+            if (in_array($this->dialect->driver(), ['mysql', 'mariadb'], true)) {
+                DB::update(
+                    'UPDATE '.$nodes.' n
+                     JOIN '.self::ROLLUP.' r ON r.parent_id = n.node_id
+                     SET n.downstream_count = n.downstream_count + r.add_count
+                     WHERE n.graph = ?',
+                    [$graph],
+                );
+            } else {
+                DB::update(
+                    'UPDATE '.$nodes.'
+                     SET downstream_count = downstream_count + (SELECT r.add_count FROM '.self::ROLLUP.' r WHERE r.parent_id = '.$nodes.'.node_id)
+                     WHERE graph = ? AND node_id IN (SELECT parent_id FROM '.self::ROLLUP.')',
+                    [$graph],
+                );
+            }
         }
     }
 
@@ -664,7 +702,7 @@ final class TreeRebuilder
         $tables = $this->config->tables();
         $networks = $tables->graphNetworks;
 
-        if (! Schema::hasTable($networks)) {
+        if (! $this->config->hasTable($networks)) {
             return;
         }
 
@@ -750,7 +788,7 @@ final class TreeRebuilder
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphInsights)) {
+        if (! $this->config->hasTable($tables->graphInsights)) {
             return;
         }
 
@@ -771,7 +809,7 @@ final class TreeRebuilder
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphMeta)) {
+        if (! $this->config->hasTable($tables->graphMeta)) {
             return;
         }
 
@@ -784,7 +822,7 @@ final class TreeRebuilder
                 'watermark' => is_scalar($watermark) ? (string) $watermark : null,
                 'max_node' => is_scalar($maxNode) ? (string) $maxNode : null,
                 'node_count' => $this->count($tables->graphNodes, $graph),
-                'network_count' => Schema::hasTable($tables->graphNetworks)
+                'network_count' => $this->config->hasTable($tables->graphNetworks)
                     ? $this->count($tables->graphNetworks, $graph)
                     : 0,
                 'synced_at' => now(),
@@ -798,7 +836,7 @@ final class TreeRebuilder
     {
         $table = $this->config->tables()->graphMeta;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return null;
         }
 
@@ -854,9 +892,9 @@ final class TreeRebuilder
     {
         $this->dropTemporaryTables();
 
-        DB::statement('CREATE TEMPORARY TABLE '.self::FRONTIER.' (node_id VARCHAR(191) NOT NULL, root_id VARCHAR(191) NOT NULL, depth INTEGER NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::FRONTIER.' (node_id VARCHAR(191) NOT NULL, root_id VARCHAR(191) NOT NULL, depth INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::FRONTIER.'_node ON '.self::FRONTIER.' (node_id)');
-        DB::statement('CREATE TEMPORARY TABLE '.self::ROLLUP.' (parent_id VARCHAR(191) NOT NULL, add_count INTEGER NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::ROLLUP.' (parent_id VARCHAR(191) NOT NULL, add_count INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::ROLLUP.'_parent ON '.self::ROLLUP.' (parent_id)');
     }
 

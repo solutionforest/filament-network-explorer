@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources\Directed;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\FollowInsights;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\ReadModelTables;
@@ -26,7 +25,7 @@ final readonly class FollowInsightCalculator
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphDirectedNodes) || ! Schema::hasTable($tables->graphEdges)) {
+        if (! $this->config->hasTable($tables->graphDirectedNodes) || ! $this->config->hasTable($tables->graphEdges)) {
             return new FollowInsights(computedAt: $this->now());
         }
 
@@ -48,7 +47,7 @@ final readonly class FollowInsightCalculator
             totalNodes: $nodes,
             totalEdges: $edges,
             mutualEdges: $mutual,
-            totalCommunities: Schema::hasTable($tables->graphCommunities)
+            totalCommunities: $this->config->hasTable($tables->graphCommunities)
                 ? $this->count($tables->graphCommunities, $graph)
                 : 0,
             growthWindowDays: $this->config->followGrowthWindowDays(),
@@ -131,6 +130,17 @@ final readonly class FollowInsightCalculator
     }
 
     /**
+     * The follow-back rate as basis points.
+     *
+     * Binding a float parameter breaks PostgreSQL (`integer * '0.1'`), so the
+     * comparison is done in integers: 0.1 becomes 1000 bp.
+     */
+    private function basisPoints(): int
+    {
+        return (int) round($this->config->followSpamMaxFollowBackRate() * 10000);
+    }
+
+    /**
      * Accounts that follow many and get few follow-backs.
      *
      * @return list<array{id: string, following: int, mutual: int, non_mutual: int, follow_back_rate: float}>
@@ -141,7 +151,7 @@ final readonly class FollowInsightCalculator
             ->select('node_id', 'out_degree', 'mutual_count')
             ->where('graph', $graph)
             ->where('out_degree', '>=', $this->config->followSpamMinFollowing())
-            ->whereRaw('mutual_count <= out_degree * ?', [$this->config->followSpamMaxFollowBackRate()])
+            ->whereRaw('mutual_count * 10000 <= out_degree * ?', [$this->basisPoints()])
             ->orderByRaw('(out_degree - mutual_count) DESC')
             ->orderBy('node_id')
             ->limit($limit)

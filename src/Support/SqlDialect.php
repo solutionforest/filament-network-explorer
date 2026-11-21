@@ -47,6 +47,26 @@ final class SqlDialect
     }
 
     /**
+     * A 191-character string column type that matches the app's collation.
+     *
+     * MySQL temporary tables otherwise inherit the server default collation,
+     * and comparing them with the read model's `utf8mb4_unicode_ci` columns
+     * fails with "illegal mix of collations".
+     */
+    public function varchar(string $type = 'VARCHAR(191)'): string
+    {
+        if (! in_array($this->driver(), ['mysql', 'mariadb'], true)) {
+            return $type;
+        }
+
+        $collation = DB::connection()->getConfig('collation');
+
+        return is_string($collation) && $collation !== ''
+            ? $type.' COLLATE '.$collation
+            : $type;
+    }
+
+    /**
      * A portable `SUM(CASE WHEN ...)` for a boolean column.
      */
     public function booleanSum(string $column): string

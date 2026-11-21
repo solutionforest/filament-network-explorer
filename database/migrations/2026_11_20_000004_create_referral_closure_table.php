@@ -28,7 +28,7 @@ return new class extends Migration
             $blueprint->timestamps();
             $blueprint->index('updated_at');
 
-            $blueprint->unique(['network_id', 'ancestor_id', 'descendant_id', 'depth']);
+            $blueprint->unique(['network_id', 'ancestor_id', 'descendant_id', 'depth'], 'referral_closure_path_unique');
         });
     }
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\SharedGraphSource;
@@ -60,7 +59,7 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphSharedGroups) || ! Schema::hasTable($tables->graphSharedNodes)) {
+        if (! $this->config->hasTable($tables->graphSharedGroups) || ! $this->config->hasTable($tables->graphSharedNodes)) {
             return [];
         }
 
@@ -75,7 +74,7 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
             ->limit($limit)
             ->get();
 
-        $groups = [];
+        $summaries = [];
 
         foreach ($rows as $row) {
             $data = Row::toArray($row);
@@ -85,13 +84,29 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
                 continue;
             }
 
+            $summaries[] = $data;
+        }
+
+        // One query for every group's member chips instead of one per group:
+        // the previous shape issued up to 100 extra queries per overview.
+        $groupIds = array_values(array_filter(
+            array_map(static fn (array $data): string => Row::string($data, 'group_id'), $summaries),
+            static fn (string $id): bool => $id !== '',
+        ));
+
+        $members = $this->membersForGroups($groupIds, $this->config->sharedGroupMembers());
+        $groups = [];
+
+        foreach ($summaries as $data) {
+            $id = Row::string($data, 'group_id');
+
             $groups[] = new SharedGroup(
                 id: $id,
                 size: Row::int($data, 'size'),
                 edgeCount: Row::int($data, 'edge_count'),
                 totalWeight: Row::int($data, 'total_weight'),
                 maxWeight: Row::int($data, 'max_weight'),
-                members: $this->members($id, $this->config->sharedGroupMembers()),
+                members: $members['g:'.$id] ?? [],
             );
         }
 
@@ -102,7 +117,7 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphSharedGroups) || ! Schema::hasTable($tables->graphSharedNodes)) {
+        if (! $this->config->hasTable($tables->graphSharedGroups) || ! $this->config->hasTable($tables->graphSharedNodes)) {
             return null;
         }
 
@@ -138,7 +153,7 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphInsights)) {
+        if (! $this->config->hasTable($tables->graphInsights)) {
             return new SharedInsights;
         }
 
@@ -161,7 +176,7 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
     {
         $tables = $this->config->tables();
 
-        if ($ids === [] || ! Schema::hasTable($tables->graphSharedNodes)) {
+        if ($ids === [] || ! $this->config->hasTable($tables->graphSharedNodes)) {
             return [];
         }
 
@@ -184,6 +199,55 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
         }
 
         return $known;
+    }
+
+    /**
+     * @return list<SharedNode>
+     */
+    /**
+     * Member chips for many groups in one query, bounded per group.
+     *
+     * The scan is limited to `groups x members` rows that are actually kept,
+     * but it reads the groups' stored members (already pruned to
+     * `shared.max_group_size` by the rebuild).
+     *
+     * @param  list<string>  $groupIds
+     * @return array<string, list<SharedNode>>
+     */
+    private function membersForGroups(array $groupIds, int $limit): array
+    {
+        $tables = $this->config->tables();
+        $result = [];
+
+        foreach (array_chunk($groupIds, 400) as $slice) {
+            $rows = DB::table($tables->graphSharedNodes)
+                ->select('node_id', 'shared_count', 'partner_count', 'repeat_partner_count', 'group_id')
+                ->where('graph', $this->graph->name)
+                ->whereIn('group_id', $slice)
+                ->orderByDesc('shared_count')
+                ->orderBy('node_id')
+                ->get();
+
+            foreach ($rows as $row) {
+                $data = Row::toArray($row);
+                $group = Row::string($data, 'group_id');
+                $id = Row::string($data, 'node_id');
+
+                if ($group === '' || $id === '' || count($result['g:'.$group] ?? []) >= $limit) {
+                    continue;
+                }
+
+                $result['g:'.$group][] = new SharedNode(
+                    id: $id,
+                    sharedCount: Row::int($data, 'shared_count'),
+                    partnerCount: Row::int($data, 'partner_count'),
+                    repeatPartnerCount: Row::int($data, 'repeat_partner_count'),
+                    groupId: $group,
+                );
+            }
+        }
+
+        return $result;
     }
 
     /**

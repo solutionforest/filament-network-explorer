@@ -6,12 +6,13 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -23,6 +24,7 @@ final class ReadModelGraphSearch implements GraphSearch
     public function __construct(
         private readonly NetworkExplorerConfig $config,
         private readonly GraphRevision $revision,
+        private readonly GraphManager $graphs,
     ) {}
 
     public function search(string $query, int $limit, bool $includeSensitive = true): array
@@ -84,6 +86,21 @@ final class ReadModelGraphSearch implements GraphSearch
             }
         }
 
+        foreach ($this->graphNodeMatches($term, $limit, $includeSensitive) as $result) {
+            $key = $result->type.':'.$result->id;
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $results[] = $result;
+
+            if (count($results) >= $limit) {
+                return $results;
+            }
+        }
+
         return $results;
     }
 
@@ -91,7 +108,7 @@ final class ReadModelGraphSearch implements GraphSearch
     {
         $table = $this->config->tables()->entityClusterMembers;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return null;
         }
 
@@ -133,7 +150,7 @@ final class ReadModelGraphSearch implements GraphSearch
     {
         $table = $this->config->tables()->entityClusterMembers;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -192,7 +209,7 @@ final class ReadModelGraphSearch implements GraphSearch
 
         $table = $this->config->tables()->referralStats;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -226,6 +243,78 @@ final class ReadModelGraphSearch implements GraphSearch
     }
 
     /**
+     * Prefix search over the graph read model's own nodes.
+     *
+     * The legacy `referral_closure` table is only written by the bundled demo
+     * importer; model-bound tree and directed graphs store their nodes in
+     * `network_graph_nodes` / `network_graph_directed_nodes`. Searching them
+     * with a `term%` prefix uses the `(graph, node_id)` unique index, so the
+     * lookup stays indexed at millions of rows (a leading `%` would not).
+     *
+     * @return list<SearchResult>
+     */
+    private function graphNodeMatches(string $term, int $limit, bool $includeSensitive): array
+    {
+        if (! $includeSensitive) {
+            return [];
+        }
+
+        $tables = $this->config->tables();
+
+        if (! $this->config->hasTable($tables->graphNodes)) {
+            return [];
+        }
+
+        $graphs = [];
+
+        foreach ($this->graphs->all() as $definition) {
+            if ($definition->kindName() === GraphKind::Tree->value) {
+                $graphs[] = $definition->name;
+            }
+        }
+
+        if ($graphs === []) {
+            return [];
+        }
+
+        $prefix = $this->escapeLike($term).'%';
+
+        $query = DB::table($tables->graphNodes)
+            ->select('node_id', 'network_id')
+            ->whereIn('graph', $graphs)
+            ->where('node_id', 'like', $prefix)
+            ->orderBy('node_id')
+            ->limit($limit);
+
+        $results = [];
+
+        foreach ($query->get() as $row) {
+            $data = Row::toArray($row);
+            $id = Row::string($data, 'node_id');
+
+            if ($id === '') {
+                continue;
+            }
+
+            $network = Row::string($data, 'network_id');
+
+            $results[] = new SearchResult(
+                type: 'user',
+                id: $id,
+                label: 'User '.$id,
+                contextId: $network === '' ? null : $network,
+            );
+        }
+
+        return $results;
+    }
+
+    private function escapeLike(string $term): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
+    }
+
+    /**
      * @return list<SearchResult>
      */
     private function userMatches(string $like, int $limit, bool $includeSensitive): array
@@ -236,7 +325,7 @@ final class ReadModelGraphSearch implements GraphSearch
 
         $table = $this->config->tables()->referralClosure;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 

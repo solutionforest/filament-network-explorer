@@ -7,7 +7,6 @@ namespace SolutionForest\FilamentNetworkExplorer\Support;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision as GraphRevisionContract;
 
 /**
@@ -114,7 +113,7 @@ final class GraphRevision implements GraphRevisionContract
 
     private function tableSignature(string $table): string
     {
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return $table.':missing';
         }
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
@@ -62,7 +61,7 @@ final class DirectedGraphSource implements FollowGraphSource, GraphSource
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphCommunities) || ! Schema::hasTable($tables->graphDirectedNodes)) {
+        if (! $this->config->hasTable($tables->graphCommunities) || ! $this->config->hasTable($tables->graphDirectedNodes)) {
             return [];
         }
 
@@ -127,7 +126,7 @@ final class DirectedGraphSource implements FollowGraphSource, GraphSource
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphInsights)) {
+        if (! $this->config->hasTable($tables->graphInsights)) {
             return new FollowInsights;
         }
 

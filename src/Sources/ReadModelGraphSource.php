@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
@@ -95,7 +94,7 @@ final readonly class ReadModelGraphSource implements GraphSource, SharedGraphSou
     {
         $table = $this->config->tables()->entityClusterMembers;
 
-        if ($ids === [] || ! Schema::hasTable($table)) {
+        if ($ids === [] || ! $this->config->hasTable($table)) {
             return [];
         }
 

@@ -145,7 +145,7 @@ final class GraphController
         $redact = $this->redact();
 
         $payload = $this->resolve(
-            $this->cacheKey('search', 'search:'.md5($query), $this->payloads->revision()),
+            $this->cacheKey('search', 'search:'.md5($query), $this->payloads->searchRevision()),
             fn (): GraphPayload => $this->payloads->search($query, $redact),
         );
 

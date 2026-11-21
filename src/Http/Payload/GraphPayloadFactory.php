@@ -59,6 +59,14 @@ final class GraphPayloadFactory
         ]));
     }
 
+    /**
+     * The revision used by the search payload (and its cache key).
+     */
+    public function searchRevision(): string
+    {
+        return $this->search->revision();
+    }
+
     public function overview(GraphScope $scope, bool $redact): GraphPayload
     {
         $clusters = [];
@@ -106,7 +114,7 @@ final class GraphPayloadFactory
             $data['referral']['insights'] = $insights;
         }
 
-        return $this->payload($data);
+        return $this->payload($data, $this->revisionOf($this->entities->revision(), $this->referrals()->revision()));
     }
 
     public function cluster(string $clusterId, GraphScope $scope, bool $redact): ?GraphPayload
@@ -123,7 +131,7 @@ final class GraphPayloadFactory
             'cluster' => $this->entityCluster($cluster, $redact),
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->entities->revision());
     }
 
     public function network(string $networkId, GraphScope $scope, bool $redact): ?GraphPayload
@@ -163,7 +171,7 @@ final class GraphPayloadFactory
             'edges' => $edges,
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->referrals()->revision());
     }
 
     public function entityAttributes(string $entityId, bool $redact): ?GraphPayload
@@ -181,7 +189,7 @@ final class GraphPayloadFactory
             'attributes' => $this->redactList($entity->attributes, $redact),
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->entities->revision());
     }
 
     public function search(string $query, bool $redact): GraphPayload
@@ -200,7 +208,7 @@ final class GraphPayloadFactory
             'results' => $items,
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->search->revision());
     }
 
     public function followOverview(GraphScope $scope, bool $redact): GraphPayload
@@ -232,7 +240,7 @@ final class GraphPayloadFactory
             ],
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->registeredRevision($this->config->followGraph()));
     }
 
     public function followEgo(string $person, int $hops, GraphScope $scope, bool $redact): ?GraphPayload
@@ -278,7 +286,7 @@ final class GraphPayloadFactory
             ],
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->registeredRevision($this->config->followGraph()));
     }
 
     public function sharedOverview(GraphScope $scope, bool $redact): GraphPayload
@@ -309,7 +317,7 @@ final class GraphPayloadFactory
             ],
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->registeredRevision($this->config->sharedGraph()));
     }
 
     public function sharedGroup(string $groupId, GraphScope $scope, bool $redact): ?GraphPayload
@@ -360,18 +368,34 @@ final class GraphPayloadFactory
             ],
         ];
 
-        return $this->payload($data);
+        return $this->payload($data, $this->registeredRevision($this->config->sharedGraph()));
+    }
+
+    private function revisionOf(string ...$parts): string
+    {
+        return md5(implode('|', $parts));
+    }
+
+    /**
+     * The revision of a named graph, or a stable placeholder when the host has
+     * not registered it (the null sources then serve an empty payload).
+     */
+    private function registeredRevision(string $graph): string
+    {
+        return $this->graphs->has($graph)
+            ? $this->graphs->revision($graph)
+            : $this->revisionOf('unregistered', $graph);
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    private function payload(array $data): GraphPayload
+    private function payload(array $data, string $revision): GraphPayload
     {
         $encoded = json_encode($data, JSON_THROW_ON_ERROR);
 
         return new GraphPayload(
-            revision: $this->revision(),
+            revision: $revision,
             etag: md5($encoded),
             data: $data,
         );
