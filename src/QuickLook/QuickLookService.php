@@ -59,6 +59,29 @@ final class QuickLookService
     }
 
     /**
+     * The id an explorer page expects in `?focus=` for a node.
+     *
+     * A directed graph focuses the person, so it is the node itself; tree and
+     * shared explorers focus a whole network or group, resolved from the read
+     * model. Null when the node is not in the graph.
+     */
+    public function focusId(string $graph, string $node): ?string
+    {
+        if (! $this->graphs->has($graph) || trim($node) === '') {
+            return null;
+        }
+
+        $tables = $this->config->tables();
+
+        return match ($this->graphs->get($graph)->kindName()) {
+            GraphKind::Tree->value => $this->nodeColumn($tables->graphNodes, $graph, $node, 'network_id'),
+            GraphKind::Directed->value => $this->nodeColumn($tables->graphDirectedNodes, $graph, $node, 'node_id'),
+            GraphKind::Shared->value => $this->nodeColumn($tables->graphSharedNodes, $graph, $node, 'group_id'),
+            default => null,
+        };
+    }
+
+    /**
      * Nodes to pick from: the busiest ones, or an id prefix match.
      *
      * @return list<array{id: string, metric: int}>
@@ -274,5 +297,26 @@ final class QuickLookService
             relations: $relations,
             moreRelations: max(0, $count - count($relations)),
         );
+    }
+
+    private function nodeColumn(string $table, string $graph, string $node, string $column): ?string
+    {
+        if (! $this->config->hasTable($table)) {
+            return null;
+        }
+
+        $row = DB::table($table)
+            ->select($column)
+            ->where('graph', $graph)
+            ->where('node_id', $node)
+            ->first();
+
+        if (! is_object($row)) {
+            return null;
+        }
+
+        $value = Row::string(Row::toArray($row), $column);
+
+        return $value === '' ? null : $value;
     }
 }
