@@ -7,6 +7,7 @@ namespace SolutionForest\FilamentNetworkExplorer;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Foundation\Application;
+use SolutionForest\FilamentNetworkExplorer\Commands\GenerateNetworkDataCommand;
 use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Commands\RebuildGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
@@ -55,9 +56,11 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
                 '2026_11_21_000014_create_network_graph_pairs_table',
                 '2026_11_21_000015_create_network_graph_shared_nodes_table',
                 '2026_11_21_000016_create_network_graph_shared_groups_table',
+                '2026_11_21_000017_add_performance_indexes',
             ])
             ->runsMigrations()
             ->hasCommands([
+                GenerateNetworkDataCommand::class,
                 ImportDemoGraphCommand::class,
                 RebuildGraphCommand::class,
             ]);
