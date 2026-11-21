@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Graph;
 
 use Closure;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
@@ -41,6 +43,8 @@ final class GraphManager
 
     /** @var array<string, Closure(GraphDefinition): GraphSource> */
     private array $extensions = [];
+
+    private const REBUILD_LOCK_SECONDS = 3600;
 
     public function __construct(private readonly Container $container) {}
 
@@ -282,6 +286,26 @@ final class GraphManager
     public function rebuild(string $graph, bool $full = false): GraphRebuildResult
     {
         $definition = $this->get($graph);
+        $store = $this->container->make(CacheRepository::class)->getStore();
+
+        if (! $store instanceof LockProvider) {
+            return $this->performRebuild($definition, $graph, $full);
+        }
+
+        // One rebuild per graph at a time: a second caller waits for the first
+        // instead of interleaving writes into the same read-model rows.
+        $lock = $store->lock('network-explorer:rebuild:'.$graph, self::REBUILD_LOCK_SECONDS);
+        $lock->block(self::REBUILD_LOCK_SECONDS);
+
+        try {
+            return $this->performRebuild($definition, $graph, $full);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function performRebuild(GraphDefinition $definition, string $graph, bool $full): GraphRebuildResult
+    {
         $started = hrtime(true);
         $result = $this->source($graph)->rebuild($definition, $full);
 

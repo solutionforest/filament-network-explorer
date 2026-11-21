@@ -6,7 +6,6 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources\ModelTree;
 
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
@@ -29,6 +28,8 @@ use Throwable;
 final class TreeRebuilder
 {
     private const FRONTIER = 'network_graph_frontier';
+
+    private const NEXT = 'network_graph_next';
 
     private const ROLLUP = 'network_graph_rollup';
 
@@ -62,6 +63,11 @@ final class TreeRebuilder
         $intKey = $model->getKeyType() === 'int';
         $meta = $this->meta($graph->name);
 
+        // Read the high-water marks before scanning: rows written while the
+        // rebuild runs are then picked up by the next incremental run.
+        $watermark = $hasUpdatedAt ? DB::table($table)->max('updated_at') : null;
+        $maxNode = $intKey ? DB::table($table)->max($keyName) : null;
+
         $roots = [];
         $incremental = ! $full
             && $meta !== null
@@ -83,18 +89,18 @@ final class TreeRebuilder
 
         if ($roots !== []) {
             try {
-                $this->propagate($graph->name, $roots);
-                $this->resolveCycles($graph->name, $roots);
-                $this->markSharedEntities($graph->name, $roots);
-                $this->computeCounts($graph->name, $roots);
-                $this->writeNetworks($graph->name, $roots);
+                $scope = $this->propagate($graph->name, $roots);
+                $scope = $this->resolveCycles($graph->name, $scope);
+                $this->markSharedEntities($graph->name, $scope);
+                $this->computeCounts($graph->name, $scope);
+                $this->writeNetworks($graph->name, $scope);
                 $this->writeInsights($graph->name);
             } finally {
                 $this->dropTemporaryTables();
             }
         }
 
-        $this->writeMeta($graph->name, $table, $keyName, $hasUpdatedAt, $intKey);
+        $this->writeMeta($graph->name, $watermark, $maxNode);
 
         return new GraphRebuildResult(
             graph: $graph->name,
@@ -231,11 +237,6 @@ final class TreeRebuilder
         }
 
         $ids = array_values(array_filter(array_keys($keys), static fn (string $id): bool => $id !== ''));
-
-        if ($ids === []) {
-            return [];
-        }
-
         $roots = [];
         $resolved = [];
 
@@ -309,7 +310,74 @@ final class TreeRebuilder
             }
         }
 
-        return array_values(array_filter(array_keys($roots), static fn (string $root): bool => $root !== ''));
+        $deletedRoots = $this->removeDeletedNodes($graph->name, $table, $keyName, $limit);
+
+        if ($deletedRoots === null) {
+            return null;
+        }
+
+        foreach ($deletedRoots as $root) {
+            $roots[$root] = true;
+        }
+
+        return array_values(array_filter(array_map('strval', array_keys($roots)), static fn (string $root): bool => $root !== ''));
+    }
+
+    /**
+     * Drop read-model nodes whose source row was deleted and return the
+     * networks they belonged to, or null when there are too many to scope.
+     *
+     * The id scan only runs when the read model holds more nodes than the
+     * source table, so an insert/update-only run stays O(changes).
+     *
+     * @return list<string>|null
+     */
+    private function removeDeletedNodes(string $graph, string $table, string $keyName, int $limit): ?array
+    {
+        $nodes = $this->config->tables()->graphNodes;
+
+        if ($this->count($nodes, $graph) <= DB::table($table)->count()) {
+            return [];
+        }
+
+        $missing = [];
+        $tooMany = false;
+
+        DB::table($nodes)
+            ->select('id', 'node_id', 'root_id')
+            ->where('graph', $graph)
+            ->chunkById(1000, function ($rows) use ($table, $keyName, $limit, &$missing, &$tooMany): bool {
+                $batch = [];
+
+                foreach ($rows as $row) {
+                    $data = Row::toArray($row);
+                    $batch[Row::string($data, 'node_id')] = Row::string($data, 'root_id');
+                }
+
+                foreach (DB::table($table)->whereIn($keyName, array_map('strval', array_keys($batch)))->pluck($keyName) as $key) {
+                    unset($batch[$this->idValue($key)]);
+                }
+
+                $missing += $batch;
+
+                if (count($missing) > $limit) {
+                    $tooMany = true;
+
+                    return false;
+                }
+
+                return true;
+            });
+
+        if ($tooMany) {
+            return null;
+        }
+
+        foreach (array_chunk(array_map('strval', array_keys($missing)), 400) as $slice) {
+            DB::table($nodes)->where('graph', $graph)->whereIn('node_id', $slice)->delete();
+        }
+
+        return array_values(array_unique(array_filter($missing, static fn (string $root): bool => $root !== '')));
     }
 
     /**
@@ -367,221 +435,241 @@ final class TreeRebuilder
     /**
      * Assign network, root and depth by walking one level at a time.
      *
-     * A null `$roots` seeds every detected root for a full rebuild. Otherwise
-     * only the given networks are expanded (incremental).
+     * A null `$roots` rebuilds every node. Otherwise only the given networks
+     * are reset and walked again (incremental). Returns the networks the
+     * later steps must recompute: null for all, or the old roots plus every
+     * new root found here.
      *
      * @param  list<string>|null  $roots
+     * @return list<string>|null
      */
-    private function propagate(string $graph, ?array $roots): void
+    private function propagate(string $graph, ?array $roots): ?array
     {
         $nodes = $this->config->tables()->graphNodes;
         $this->createTemporaryTables();
 
-        DB::table(self::FRONTIER)->delete();
+        $this->updateScoped($graph, $roots, [
+            'depth' => null,
+            'network_id' => null,
+            'root_id' => null,
+            'in_cycle' => false,
+            'direct_count' => 0,
+            'downstream_count' => 0,
+            'on_shared_entity' => false,
+        ]);
 
-        if ($roots === null) {
-            DB::table($nodes)->where('graph', $graph)->update([
+        if ($roots !== null) {
+            DB::table($nodes)->where('graph', $graph)->whereNull('network_id')->update([
                 'depth' => null,
-                'network_id' => null,
                 'root_id' => null,
                 'in_cycle' => false,
-                'direct_count' => 0,
-                'downstream_count' => 0,
             ]);
-
-            DB::insert(
-                'INSERT INTO '.self::FRONTIER.' (node_id, root_id, depth)
-                 SELECT g.node_id, g.node_id, 0 FROM '.$nodes.' g
-                 WHERE g.graph = ?
-                   AND (g.parent_id IS NULL
-                        OR g.parent_id = g.node_id
-                        OR NOT EXISTS (SELECT 1 FROM '.$nodes.' p WHERE p.graph = g.graph AND p.node_id = g.parent_id))',
-                [$graph],
-            );
-        } else {
-            $rows = [];
-
-            foreach ($roots as $root) {
-                $rows[] = ['node_id' => $root, 'root_id' => $root, 'depth' => 0];
-            }
-
-            if ($rows !== []) {
-                DB::table(self::FRONTIER)->insert($rows);
-            }
-
-            $inCycle = DB::table($nodes)->where('graph', $graph);
-            $this->applyScope($inCycle, $roots);
-            $inCycle->update(['in_cycle' => false]);
         }
 
+        $table = $this->raw($nodes);
+
+        DB::insert(
+            'INSERT INTO '.self::FRONTIER.' (node_id, root_id, depth)
+             SELECT g.node_id, g.node_id, 0 FROM '.$table.' g
+             WHERE g.graph = ? AND g.network_id IS NULL
+               AND (g.parent_id IS NULL
+                    OR g.parent_id = g.node_id
+                    OR NOT EXISTS (SELECT 1 FROM '.$table.' p WHERE p.graph = g.graph AND p.node_id = g.parent_id))',
+            [$graph],
+        );
+
         DB::update(
-            'UPDATE '.$nodes.'
+            'UPDATE '.$table.'
              SET depth = 0, network_id = node_id, root_id = node_id
              WHERE graph = ? AND node_id IN (SELECT node_id FROM '.self::FRONTIER.')',
             [$graph],
         );
 
-        $this->expandLevels($graph, $roots);
+        $scope = null;
+
+        if ($roots !== null) {
+            $seeds = [];
+
+            foreach (DB::select('SELECT node_id FROM '.self::FRONTIER) as $row) {
+                if (is_object($row)) {
+                    $seeds[] = Row::string(Row::toArray($row), 'node_id');
+                }
+            }
+
+            $scope = $this->mergeScope($roots, $seeds);
+        }
+
+        $this->expandLevels($graph);
+
+        return $scope;
     }
 
     /**
-     * @param  list<string>|null  $roots
+     * Expand the frontier one level at a time.
+     *
+     * Children are staged in a second temporary table and only unassigned
+     * nodes (`network_id IS NULL`) are touched, so every node is visited once
+     * and a referral cycle can never make the walk loop.
      */
-    private function expandLevels(string $graph, ?array $roots): void
+    private function expandLevels(string $graph): void
     {
-        $nodes = $this->config->tables()->graphNodes;
-        $depth = 0;
-
+        $nodes = $this->raw($this->config->tables()->graphNodes);
         $mysql = in_array($this->dialect->driver(), ['mysql', 'mariadb'], true);
 
-        while (true) {
-            // MySQL cannot reopen a temporary table twice in one statement, so
-            // the frontier is joined once instead of being read by three
-            // correlated subqueries.
+        for ($level = 0; $level < 1_000_000; $level++) {
+            DB::delete('DELETE FROM '.self::NEXT);
+
+            $staged = DB::insert(
+                'INSERT INTO '.self::NEXT.' (node_id, root_id, depth)
+                 SELECT n.node_id, f.root_id, f.depth + 1 FROM '.$nodes.' n
+                 JOIN '.self::FRONTIER.' f ON f.node_id = n.parent_id
+                 WHERE n.graph = ? AND n.network_id IS NULL AND n.parent_id <> n.node_id',
+                [$graph],
+            );
+
+            if (! $staged || $this->temporaryCount(self::NEXT) === 0) {
+                break;
+            }
+
             if ($mysql) {
                 DB::update(
                     'UPDATE '.$nodes.' n
-                     JOIN '.self::FRONTIER.' f ON f.node_id = n.parent_id
-                     SET n.depth = f.depth + 1,
-                         n.network_id = f.root_id,
-                         n.root_id = f.root_id
-                     WHERE n.graph = ?
-                       AND n.parent_id <> n.node_id
-                       AND n.in_cycle = FALSE',
+                     JOIN '.self::NEXT.' x ON x.node_id = n.node_id
+                     SET n.depth = x.depth, n.network_id = x.root_id, n.root_id = x.root_id
+                     WHERE n.graph = ?',
                     [$graph],
                 );
             } else {
                 DB::update(
                     'UPDATE '.$nodes.'
-                     SET depth = (SELECT f.depth + 1 FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id),
-                         network_id = (SELECT f.root_id FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id),
-                         root_id = (SELECT f.root_id FROM '.self::FRONTIER.' f WHERE f.node_id = '.$nodes.'.parent_id)
-                     WHERE graph = ?
-                       AND parent_id IN (SELECT node_id FROM '.self::FRONTIER.')
-                       AND parent_id <> node_id
-                       AND in_cycle = FALSE',
+                     SET depth = (SELECT x.depth FROM '.self::NEXT.' x WHERE x.node_id = '.$nodes.'.node_id),
+                         network_id = (SELECT x.root_id FROM '.self::NEXT.' x WHERE x.node_id = '.$nodes.'.node_id),
+                         root_id = (SELECT x.root_id FROM '.self::NEXT.' x WHERE x.node_id = '.$nodes.'.node_id)
+                     WHERE graph = ? AND node_id IN (SELECT node_id FROM '.self::NEXT.')',
                     [$graph],
                 );
             }
 
-            DB::table(self::FRONTIER)->delete();
-
-            [$scope, $bindings] = $this->scopeSql($roots);
-
-            DB::insert(
-                'INSERT INTO '.self::FRONTIER.' (node_id, root_id, depth)
-                 SELECT node_id, root_id, depth FROM '.$nodes.'
-                 WHERE graph = ? AND '.$scope.' AND depth = ? AND in_cycle = FALSE',
-                [$graph, ...$bindings, $depth + 1],
-            );
-
-            if (DB::table(self::FRONTIER)->count() === 0) {
-                break;
-            }
-
-            $depth++;
-
-            if ($depth > 100000) {
-                break;
-            }
+            DB::delete('DELETE FROM '.self::FRONTIER);
+            DB::insert('INSERT INTO '.self::FRONTIER.' (node_id, root_id, depth) SELECT node_id, root_id, depth FROM '.self::NEXT);
         }
     }
 
     /**
-     * Attach nodes that are not reachable from a root (a referral cycle).
+     * Attach nodes that no root reached: referral cycles and their subtrees.
      *
-     * @param  list<string>|null  $roots
+     * Seeds are taken in node id order behind a moving cursor, so each seed
+     * is tried once. A seed walks up its parents until it finds a cycle (all
+     * members become depth-0 roots of one network), a node that already has
+     * a network, or a top without a parent.
+     *
+     * @param  list<string>|null  $scope
+     * @return list<string>|null
      */
-    private function resolveCycles(string $graph, ?array $roots): void
+    private function resolveCycles(string $graph, ?array $scope): ?array
     {
         $nodes = $this->config->tables()->graphNodes;
-        $guard = 0;
+        $created = [];
+        $cursor = null;
 
-        while ($guard < 100000) {
-            $guard++;
+        while (true) {
+            $query = DB::table($nodes)->where('graph', $graph)->whereNull('network_id')->orderBy('node_id');
 
-            $seed = DB::table($nodes)->where('graph', $graph)->whereNull('network_id')->orderBy('node_id')->value('node_id');
+            if ($cursor !== null) {
+                $query->where('node_id', '>', $cursor);
+            }
+
+            $seed = $query->value('node_id');
 
             if (! is_string($seed) || $seed === '') {
-                return;
+                break;
             }
 
-            $path = [];
-            $seen = [];
-            $current = $seed;
-            $cycleStart = 0;
+            $cursor = $seed;
+            $created[] = $this->attachUnreached($graph, $seed);
+            $this->expandLevels($graph);
+        }
 
-            while (true) {
-                if (isset($seen[$current])) {
-                    $cycleStart = $seen[$current];
+        return $scope === null ? null : $this->mergeScope($scope, array_values(array_filter($created)));
+    }
 
-                    break;
-                }
+    /**
+     * Seed the frontier for one unreached node and return its network id.
+     */
+    private function attachUnreached(string $graph, string $seed): string
+    {
+        $nodes = $this->config->tables()->graphNodes;
+        $path = [];
+        $seen = [];
+        $current = $seed;
+        $row = $this->nodeRow($graph, $seed);
 
-                $seen[$current] = count($path);
-                $path[] = $current;
+        DB::delete('DELETE FROM '.self::FRONTIER);
 
-                $row = DB::table($nodes)->where('graph', $graph)->where('node_id', $current)->first();
+        while ($row !== null && count($path) < 1_000_000) {
+            $network = Row::string($row, 'network_id');
 
-                if (! is_object($row)) {
-                    $cycleStart = count($path) - 1;
+            if ($network !== '') {
+                $this->seedFrontier([[$current, Row::string($row, 'root_id'), Row::int($row, 'depth')]]);
 
-                    break;
-                }
-
-                $parent = Row::string(Row::toArray($row), 'parent_id');
-
-                if ($parent === '' || $parent === $current) {
-                    $cycleStart = count($path) - 1;
-
-                    break;
-                }
-
-                $current = $parent;
-
-                if (count($path) > 100000) {
-                    $cycleStart = 0;
-
-                    break;
-                }
+                return $network;
             }
 
-            $cycle = array_slice($path, $cycleStart);
-            sort($cycle);
+            $seen[$current] = count($path);
+            $path[] = $current;
+            $parent = Row::string($row, 'parent_id');
 
-            $root = $cycle[0] ?? $seed;
+            if (isset($seen[$parent])) {
+                $cycle = array_slice($path, $seen[$parent]);
+                sort($cycle);
+                $root = $cycle[0];
 
-            foreach (array_chunk($cycle, 400) as $slice) {
-                DB::table($nodes)
-                    ->where('graph', $graph)
-                    ->whereIn('node_id', $slice)
-                    ->update([
+                foreach (array_chunk($cycle, 400) as $slice) {
+                    DB::table($nodes)->where('graph', $graph)->whereIn('node_id', $slice)->update([
                         'depth' => 0,
                         'network_id' => $root,
                         'root_id' => $root,
                         'in_cycle' => true,
                     ]);
+
+                    $this->seedFrontier(array_map(static fn (string $id): array => [$id, $root, 0], $slice));
+                }
+
+                return $root;
             }
 
-            $this->propagateCycleChildren($graph, $root);
+            $parentRow = $parent === '' || $parent === $current ? null : $this->nodeRow($graph, $parent);
+
+            if ($parentRow === null) {
+                break;
+            }
+
+            $current = $parent;
+            $row = $parentRow;
         }
+
+        DB::table($nodes)->where('graph', $graph)->where('node_id', $current)->update([
+            'depth' => 0,
+            'network_id' => $current,
+            'root_id' => $current,
+        ]);
+        $this->seedFrontier([[$current, $current, 0]]);
+
+        return $current;
     }
 
-    private function propagateCycleChildren(string $graph, string $root): void
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    private function nodeRow(string $graph, string $node): ?array
     {
-        $nodes = $this->config->tables()->graphNodes;
+        $row = DB::table($this->config->tables()->graphNodes)
+            ->select('node_id', 'parent_id', 'network_id', 'root_id', 'depth')
+            ->where('graph', $graph)
+            ->where('node_id', $node)
+            ->first();
 
-        DB::table(self::FRONTIER)->delete();
-        DB::table(self::FRONTIER)->insert(['node_id' => $root, 'root_id' => $root, 'depth' => 0]);
-
-        DB::update(
-            'UPDATE '.$nodes.'
-             SET depth = 0, network_id = node_id, root_id = node_id
-             WHERE graph = ? AND node_id IN (SELECT node_id FROM '.self::FRONTIER.')',
-            [$graph],
-        );
-
-        $this->expandLevels($graph, [$root]);
+        return is_object($row) ? Row::toArray($row) : null;
     }
 
     /**
@@ -592,25 +680,26 @@ final class TreeRebuilder
     private function markSharedEntities(string $graph, ?array $roots): void
     {
         $tables = $this->config->tables();
-        $nodes = $tables->graphNodes;
         [$scope, $bindings] = $this->scopeSql($roots);
 
-        DB::table($nodes)->where('graph', $graph)->update(['on_shared_entity' => false]);
+        $this->updateScoped($graph, $roots, ['on_shared_entity' => false]);
 
         if (! $this->config->hasTable($tables->entityLinks) || ! $this->config->hasTable($tables->entityAttributeLinks)) {
             return;
         }
 
+        $links = $this->raw($tables->entityLinks);
+
         DB::update(
-            'UPDATE '.$nodes.'
+            'UPDATE '.$this->raw($tables->graphNodes).'
              SET on_shared_entity = TRUE
              WHERE graph = ? AND '.$scope.'
                AND node_id IN (
-                   SELECT attribute_id FROM '.$tables->entityAttributeLinks.'
+                   SELECT attribute_id FROM '.$this->raw($tables->entityAttributeLinks).'
                    WHERE entity_id IN (
-                       SELECT entity_a FROM '.$tables->entityLinks.'
+                       SELECT entity_a FROM '.$links.'
                        UNION
-                       SELECT entity_b FROM '.$tables->entityLinks.'
+                       SELECT entity_b FROM '.$links.'
                    )
                )',
             [$graph, ...$bindings],
@@ -624,17 +713,15 @@ final class TreeRebuilder
      */
     private function computeCounts(string $graph, ?array $roots): void
     {
-        $nodes = $this->config->tables()->graphNodes;
+        $nodes = $this->raw($this->config->tables()->graphNodes);
         [$scope, $bindings] = $this->scopeSql($roots);
+        $mysql = in_array($this->dialect->driver(), ['mysql', 'mariadb'], true);
 
-        DB::table($nodes)->where('graph', $graph)->update([
-            'direct_count' => 0,
-            'downstream_count' => 0,
-        ]);
+        $this->updateScoped($graph, $roots, ['direct_count' => 0, 'downstream_count' => 0]);
 
         [$childScope, $childBindings] = $this->scopeSql($roots, 'c.');
 
-        DB::table(self::ROLLUP)->delete();
+        DB::delete('DELETE FROM '.self::ROLLUP);
         DB::insert(
             'INSERT INTO '.self::ROLLUP.' (parent_id, add_count)
              SELECT c.parent_id, COUNT(*) FROM '.$nodes.' c
@@ -644,7 +731,7 @@ final class TreeRebuilder
             [$graph, ...$childBindings],
         );
 
-        if (in_array($this->dialect->driver(), ['mysql', 'mariadb'], true)) {
+        if ($mysql) {
             DB::update(
                 'UPDATE '.$nodes.' n
                  JOIN '.self::ROLLUP.' r ON r.parent_id = n.node_id
@@ -661,11 +748,11 @@ final class TreeRebuilder
             );
         }
 
-        $maxDepth = DB::table($nodes)->where('graph', $graph)->max('depth');
-        $maxDepth = is_numeric($maxDepth) ? (int) $maxDepth : 0;
+        $max = DB::selectOne('SELECT MAX(depth) AS max_depth FROM '.$nodes.' WHERE graph = ? AND '.$scope, [$graph, ...$bindings]);
+        $maxDepth = is_object($max) ? Row::int(Row::toArray($max), 'max_depth') : 0;
 
         for ($depth = $maxDepth; $depth >= 1; $depth--) {
-            DB::table(self::ROLLUP)->delete();
+            DB::delete('DELETE FROM '.self::ROLLUP);
             DB::insert(
                 'INSERT INTO '.self::ROLLUP.' (parent_id, add_count)
                  SELECT c.parent_id, COUNT(*) + COALESCE(SUM(c.downstream_count), 0) FROM '.$nodes.' c
@@ -675,7 +762,7 @@ final class TreeRebuilder
                 [$graph, ...$childBindings, $depth],
             );
 
-            if (in_array($this->dialect->driver(), ['mysql', 'mariadb'], true)) {
+            if ($mysql) {
                 DB::update(
                     'UPDATE '.$nodes.' n
                      JOIN '.self::ROLLUP.' r ON r.parent_id = n.node_id
@@ -729,7 +816,7 @@ final class TreeRebuilder
                     '.$self.' AS self_referral_count,
                     '.$cycle.' AS cycle_count,
                     '.$onEntity.' AS on_entity_count
-             FROM '.$tables->graphNodes.'
+             FROM '.$this->raw($tables->graphNodes).'
              WHERE graph = ? AND '.$scope.'
              GROUP BY network_id
              HAVING COUNT(*) >= ?
@@ -805,16 +892,13 @@ final class TreeRebuilder
         );
     }
 
-    private function writeMeta(string $graph, string $table, string $keyName, bool $hasUpdatedAt, bool $intKey): void
+    private function writeMeta(string $graph, mixed $watermark, mixed $maxNode): void
     {
         $tables = $this->config->tables();
 
         if (! $this->config->hasTable($tables->graphMeta)) {
             return;
         }
-
-        $watermark = $hasUpdatedAt ? DB::table($table)->max('updated_at') : null;
-        $maxNode = $intKey ? DB::table($table)->max($keyName) : null;
 
         DB::table($tables->graphMeta)->updateOrInsert(
             ['graph' => $graph],
@@ -861,12 +945,59 @@ final class TreeRebuilder
 
     /**
      * @param  list<string>|null  $roots
+     * @param  array<string, mixed>  $values
      */
-    private function applyScope(Builder $query, ?array $roots): void
+    private function updateScoped(string $graph, ?array $roots, array $values): void
     {
-        if ($roots !== null) {
-            $query->whereIn('network_id', $roots);
+        $nodes = $this->config->tables()->graphNodes;
+
+        if ($roots === null) {
+            DB::table($nodes)->where('graph', $graph)->update($values);
+
+            return;
         }
+
+        foreach (array_chunk(array_values(array_unique($roots)), 400) as $slice) {
+            DB::table($nodes)->where('graph', $graph)->whereIn('network_id', $slice)->update($values);
+        }
+    }
+
+    /**
+     * @param  list<string>  $scope
+     * @param  list<string>  $extra
+     * @return list<string>
+     */
+    private function mergeScope(array $scope, array $extra): array
+    {
+        return array_values(array_unique([...$scope, ...$extra]));
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: int}>  $rows
+     */
+    private function seedFrontier(array $rows): void
+    {
+        foreach (array_chunk($rows, 300) as $chunk) {
+            DB::insert(
+                'INSERT INTO '.self::FRONTIER.' (node_id, root_id, depth) VALUES '.implode(', ', array_fill(0, count($chunk), '(?, ?, ?)')),
+                array_merge(...array_map(static fn (array $row): array => [$row[0], $row[1], $row[2]], $chunk)),
+            );
+        }
+    }
+
+    private function temporaryCount(string $table): int
+    {
+        $row = DB::selectOne('SELECT COUNT(*) AS aggregate FROM '.$table);
+
+        return is_object($row) ? Row::int(Row::toArray($row), 'aggregate') : 0;
+    }
+
+    /**
+     * Raw SQL bypasses the query builder, so it must add the table prefix.
+     */
+    private function raw(string $table): string
+    {
+        return DB::connection()->getTablePrefix().$table;
     }
 
     /**
@@ -894,13 +1025,15 @@ final class TreeRebuilder
 
         DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::FRONTIER.' (node_id VARCHAR(191) NOT NULL, root_id VARCHAR(191) NOT NULL, depth INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::FRONTIER.'_node ON '.self::FRONTIER.' (node_id)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::NEXT.' (node_id VARCHAR(191) NOT NULL, root_id VARCHAR(191) NOT NULL, depth INTEGER NOT NULL)'));
+        DB::statement('CREATE INDEX '.self::NEXT.'_node ON '.self::NEXT.' (node_id)');
         DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::ROLLUP.' (parent_id VARCHAR(191) NOT NULL, add_count INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::ROLLUP.'_parent ON '.self::ROLLUP.' (parent_id)');
     }
 
     private function dropTemporaryTables(): void
     {
-        foreach ([self::FRONTIER, self::ROLLUP] as $table) {
+        foreach ([self::FRONTIER, self::NEXT, self::ROLLUP] as $table) {
             try {
                 DB::statement('DROP TABLE IF EXISTS '.$table);
             } catch (Throwable) {

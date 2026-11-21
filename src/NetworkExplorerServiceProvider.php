@@ -58,6 +58,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
                 '2026_11_21_000016_create_network_graph_shared_groups_table',
                 '2026_11_21_000017_add_performance_indexes',
                 '2026_11_21_000018_add_stress_test_indexes',
+                '2026_11_21_000019_add_tree_depth_index',
             ])
             ->runsMigrations()
             ->hasCommands([

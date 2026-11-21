@@ -258,6 +258,84 @@ it('rebuilds only the networks touched since the previous run', function (): voi
         ->and($untouchedAfter->updated_at)->toBe($untouchedBefore->updated_at);
 });
 
+it('attaches a long cycle and the branches hanging off every member in few queries', function (): void {
+    $at = Carbon::parse('2026-03-01 00:00:00');
+
+    foreach (range(100, 109) as $id) {
+        DB::table('referral_members')->insert(['id' => $id, 'referred_by_id' => $id === 109 ? 100 : $id + 1, 'created_at' => $at, 'updated_at' => $at]);
+    }
+
+    foreach ([[200, 105], [201, 200], [202, 101]] as [$id, $parent]) {
+        DB::table('referral_members')->insert(['id' => $id, 'referred_by_id' => $parent, 'created_at' => $at, 'updated_at' => $at]);
+    }
+
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    rebuildModelTreeReferrals();
+
+    $nodes = DB::table('network_graph_nodes')->whereIn('node_id', ['100', '105', '109', '200', '201', '202'])->get()->keyBy('node_id');
+
+    expect(DB::table('network_graph_nodes')->whereNull('network_id')->count())->toBe(0)
+        ->and($nodes['105']->network_id)->toBe('100')
+        ->and((int) $nodes['109']->in_cycle)->toBe(1)
+        ->and((int) $nodes['200']->depth)->toBe(1)
+        ->and((int) $nodes['201']->depth)->toBe(2)
+        ->and($nodes['202']->network_id)->toBe('100')
+        ->and((int) $nodes['105']->direct_count)->toBe(2)
+        ->and((int) DB::table('network_graph_networks')->where('network_id', '100')->value('cycle_count'))->toBe(10)
+        ->and($queries)->toBeLessThan(400);
+});
+
+it('turns an incremental edit that closes a cycle into a cycle network', function (): void {
+    rebuildModelTreeReferrals();
+
+    DB::table('referral_members')->where('id', 1)->update([
+        'referred_by_id' => 6,
+        'updated_at' => Carbon::parse('2026-02-01 00:00:00'),
+    ]);
+
+    rebuildModelTreeReferrals(false);
+
+    $nodes = DB::table('network_graph_nodes')->whereIn('node_id', ['1', '2', '3', '4', '5', '6'])->get()->keyBy('node_id');
+
+    expect(DB::table('network_graph_nodes')->whereNull('network_id')->count())->toBe(0)
+        ->and((int) $nodes['1']->in_cycle)->toBe(1)
+        ->and((int) $nodes['6']->in_cycle)->toBe(1)
+        ->and((int) $nodes['3']->in_cycle)->toBe(0)
+        ->and($nodes['5']->network_id)->toBe($nodes['1']->network_id)
+        ->and((int) $nodes['5']->depth)->toBe(2);
+});
+
+it('keeps counts and entity flags of untouched networks on an incremental run', function (): void {
+    rebuildModelTreeReferrals();
+
+    DB::table('referral_members')->where('id', 21)->update(['updated_at' => Carbon::parse('2026-02-01 00:00:00')]);
+
+    rebuildModelTreeReferrals(false);
+
+    $a = DB::table('network_graph_nodes')->where('node_id', '1')->first();
+
+    expect((int) $a->direct_count)->toBe(2)
+        ->and((int) $a->downstream_count)->toBe(5);
+});
+
+it('removes deleted source rows on an incremental run', function (): void {
+    rebuildModelTreeReferrals();
+
+    DB::table('referral_members')->where('id', 6)->delete();
+
+    rebuildModelTreeReferrals(false);
+
+    $a = DB::table('network_graph_nodes')->where('node_id', '1')->first();
+
+    expect(DB::table('network_graph_nodes')->where('node_id', '6')->exists())->toBeFalse()
+        ->and((int) $a->downstream_count)->toBe(4)
+        ->and((int) DB::table('network_graph_networks')->where('network_id', '1')->value('size'))->toBe(5);
+});
+
 it('falls back to a full rebuild when the model has no timestamp or numeric key', function (): void {
     Schema::create('referral_uuids', function (Blueprint $table): void {
         $table->string('uuid')->primary();
