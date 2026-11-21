@@ -6,6 +6,7 @@ namespace SolutionForest\FilamentNetworkExplorer\QuickLook;
 
 use Illuminate\Support\Facades\DB;
 use SolutionForest\FilamentNetworkExplorer\Activity\ActivityTimeline;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphQuickLookSource;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\Like;
@@ -35,13 +36,18 @@ final class QuickLookService
         }
 
         $limit = max(1, min(100, $limit));
+        $source = $this->graphs->source($graph);
 
-        $look = match ($this->graphs->get($graph)->kindName()) {
-            GraphKind::Tree->value => $this->tree($graph, $node, $limit),
-            GraphKind::Directed->value => $this->directed($graph, $node, $limit),
-            GraphKind::Shared->value => $this->shared($graph, $node, $limit),
-            default => null,
-        };
+        if ($source instanceof GraphQuickLookSource) {
+            $look = $source->quickLook($node, $limit);
+        } else {
+            $look = match ($this->graphs->get($graph)->kindName()) {
+                GraphKind::Tree->value => $this->tree($graph, $node, $limit),
+                GraphKind::Directed->value => $this->directed($graph, $node, $limit),
+                GraphKind::Shared->value => $this->shared($graph, $node, $limit),
+                default => null,
+            };
+        }
 
         if (! $look instanceof QuickLook) {
             return null;
@@ -69,6 +75,12 @@ final class QuickLookService
     {
         if (! $this->graphs->has($graph) || trim($node) === '') {
             return null;
+        }
+
+        $source = $this->graphs->source($graph);
+
+        if ($source instanceof GraphQuickLookSource) {
+            return $source->quickLookFocus($node);
         }
 
         $tables = $this->config->tables();

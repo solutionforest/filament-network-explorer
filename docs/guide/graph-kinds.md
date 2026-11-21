@@ -36,6 +36,10 @@ up by name:
 NetworkExplorerPlugin::make()->graphs(['referrals', 'follows']);
 ```
 
+Add `->direct()` to any of those registrations to serve it live from the host
+tables instead of building the read model. See [Direct mode](direct-mode.md)
+for what stays live, what is omitted and the size caps.
+
 ## Model-bound tree graphs
 
 ```php

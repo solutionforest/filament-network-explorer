@@ -2,6 +2,24 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.11.0 - 2026-11-22
+
+### Added
+
+- Direct-source mode: `->direct()` on a `tree`, `directed` or `shared` graph
+  serves it live from the host's model or pivot table, without the
+  `network_graph_*` read model or a rebuild. `DirectTreeGraphSource`,
+  `DirectDirectedGraphSource` and `DirectSharedGraphSource` implement the
+  existing `GraphSource` / `ReferralGraphSource` / `FollowGraphSource` /
+  `SharedGraphSource` contracts.
+- `Contracts\GraphQuickLookSource`: direct sources answer a node's quick look
+  and the explorer focus id live, so `QuickLookAction` and `RelatedGraphAction`
+  keep working. The quick-look node picker still reads the read model.
+- `network-explorer.direct.max_nodes` and `direct.max_edges` cap the live
+  scans; a larger dataset serves an empty overview instead of loading it.
+- `docs/guide/direct-mode.md` documents what stays live, what is omitted and
+  when to use the read model instead.
+
 ## 0.10.0 - 2026-11-21
 
 ### Added

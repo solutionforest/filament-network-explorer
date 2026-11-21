@@ -46,6 +46,22 @@ trait ConfiguresGraph
     }
 
     /**
+     * Serve this graph live from the host's models/tables instead of the
+     * precomputed read-model tables.
+     *
+     * Direct mode needs no rebuild and no `network_graph_*` tables. It is meant
+     * for small and medium datasets; components, downstream reach and insights
+     * are computed on demand (or omitted) within `direct.max_nodes` and
+     * `direct.max_edges`.
+     */
+    public function direct(bool $enabled = true): static
+    {
+        return $this->apply($this->graphDefinition->with(options: [
+            'source_mode' => $enabled ? 'direct' : null,
+        ]));
+    }
+
+    /**
      * Attach an arbitrary option consumed by a graph source.
      */
     public function option(string $key, mixed $value): static

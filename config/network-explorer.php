@@ -251,6 +251,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Direct-source mode
+    |--------------------------------------------------------------------------
+    |
+    | A graph registered with `->direct()` is served from the host's own
+    | models/tables instead of the `network_graph_*` read model. Nothing is
+    | precomputed, so components (networks, communities, groups) are computed
+    | on demand and the deep insights (downstream reach, bursts, overlap) are
+    | bounded or omitted.
+    |
+    | `max_nodes` caps how many nodes a request reads to compute a component and
+    | `max_edges` caps the edges or pivot rows it reads. A graph larger than
+    | either cap serves an empty overview; the read-model mode exists to meet
+    | the 10M-user budgets. Keep these low for shared hosting.
+    |
+    */
+    'direct' => [
+        'max_nodes' => 20000,
+        'max_edges' => 100000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Caching
     |--------------------------------------------------------------------------
     |

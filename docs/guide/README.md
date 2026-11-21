@@ -8,6 +8,7 @@ matches your change before opening a pull request.
 | [Reference](reference.md) | You need the full graph API, your own tables, or the endpoints. |
 | [Architecture](architecture.md) | You add a class or move code between layers. |
 | [Graph kinds](graph-kinds.md) | You add a graph shape or a graph source. |
+| [Direct mode](direct-mode.md) | You want graphs without the read-model tables, or a source that queries the host live. |
 | [Naming](naming.md) | You are unsure what to call a class, method or column. |
 | [PHPStan](phpstan.md) | The type checker complains, or you want to add a type. |
 | [Testing](testing.md) | You add a test or a new package area. |
