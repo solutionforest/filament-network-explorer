@@ -9,7 +9,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 
 final class NullGraphSearch implements GraphSearch
 {
-    public function search(string $query, int $limit): array
+    public function search(string $query, int $limit, bool $includeSensitive = true): array
     {
         return [];
     }

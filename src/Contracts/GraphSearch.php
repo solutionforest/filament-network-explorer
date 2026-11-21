@@ -16,9 +16,12 @@ use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 interface GraphSearch
 {
     /**
+     * @param  bool  $includeSensitive  When false (client mode), implementations
+     *                                  must not match raw ids, fingerprints or attribute values; only
+     *                                  display-safe fields such as a model or OS label may match.
      * @return list<SearchResult>
      */
-    public function search(string $query, int $limit): array;
+    public function search(string $query, int $limit, bool $includeSensitive = true): array;
 
     /**
      * Resolve a single entity, including its attribute list, for the detail panel.

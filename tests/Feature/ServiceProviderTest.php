@@ -24,6 +24,14 @@ it('loads the package configuration defaults', function (): void {
         ->and($config->redactIdentifiers())->toBeTrue();
 });
 
+it('observes runtime configuration changes after resolution', function (): void {
+    $config = app(NetworkExplorerConfig::class);
+
+    config()->set('network-explorer.cache.ttl', 77);
+
+    expect($config->cacheTtl())->toBe(77);
+});
+
 it('resolves the read model table names from configuration', function (): void {
     config()->set('network-explorer.tables.entity_clusters', 'custom_clusters');
 

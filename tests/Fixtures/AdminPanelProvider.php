@@ -16,6 +16,6 @@ final class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->default()
-            ->plugin(NetworkExplorerPlugin::make());
+            ->plugin(NetworkExplorerPlugin::make()->cacheTtl(120));
     }
 }

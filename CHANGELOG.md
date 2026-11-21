@@ -2,6 +2,25 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.4.1 - 2026-11-21
+
+### Fixed
+
+- Linux case-sensitive autoload: added the explicit
+  `...\Database\Seeders\` → `database/seeders/` PSR-4 mapping.
+- Client-mode privacy: overview leaderboards are redacted; display ids use a
+  keyed HMAC (not plain `sha256`); client search no longer probes raw ids,
+  fingerprints, attributes, or network/root ids.
+- Client entity detail: entity ids are encrypted handles resolved by the
+  controller; raw ids are rejected in client mode, so node/search detail works
+  end to end.
+- `NetworkExplorerConfig` resolves the config repository lazily so Octane
+  request-scoped config changes are observed.
+- `Cache-Control` max-age uses the per-panel `->cacheTtl()` instead of the global
+  config value.
+
+Tenant scoping and the overview/aggregation rework remain for the next round.
+
 ## 0.4.0 - 2026-11-21
 
 ### Changed (breaking)

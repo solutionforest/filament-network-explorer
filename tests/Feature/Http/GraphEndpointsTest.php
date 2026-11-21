@@ -83,7 +83,7 @@ it('searches server-side', function (): void {
         ->assertJsonFragment(['type' => 'network', 'id' => 'demo-network-1']);
 });
 
-it('redacts identifiers on the client panel', function (): void {
+it('redacts and handles identifiers on the client panel', function (): void {
     $overview = $this->getJson('/client/network-explorer/overview');
 
     $overview->assertOk()
@@ -94,16 +94,22 @@ it('redacts identifiers on the client panel', function (): void {
     $entity = $overview->json('entity_map.clusters.0.entities.0');
 
     expect($cluster['id'])->toStartWith('redacted-')
-        ->and($entity['id'])->toStartWith('redacted-')
+        ->and($entity['id'])->toStartWith('handle-')
+        ->and($entity['id'])->not->toContain('demo-entity-a')
         ->and($entity)->not->toHaveKey('fingerprint');
 
-    $attributes = $this->getJson('/client/network-explorer/entities/demo-entity-a/attributes');
+    expect($overview->json('referral.leaderboards.direct.0.id'))->toStartWith('redacted-')
+        ->and($overview->json('referral.leaderboards.downstream.0.id'))->toStartWith('redacted-');
+
+    $attributes = $this->getJson('/client/network-explorer/entities/'.$entity['id'].'/attributes');
 
     $attributes->assertOk()
         ->assertJsonPath('redact_identifiers', true);
 
-    expect($attributes->json('entity.id'))->toStartWith('redacted-')
+    expect($attributes->json('entity.id'))->toStartWith('handle-')
         ->and($attributes->json('attributes.0'))->toStartWith('redacted-');
+
+    $this->getJson('/client/network-explorer/entities/demo-entity-a/attributes')->assertNotFound();
 
     $overview->assertJsonPath('referral.networks.0.id', 'demo-network-1');
 
@@ -114,11 +120,15 @@ it('redacts identifiers on the client panel', function (): void {
 
     expect($network->json('nodes.0.id'))->toStartWith('redacted-');
 
-    $search = $this->getJson('/client/network-explorer/search?q=demo-entity');
+    $modelSearch = $this->getJson('/client/network-explorer/search?q=Pixel');
 
-    $search->assertOk();
-    expect($search->json('results.0.id'))->toStartWith('redacted-')
-        ->and($search->json('results.0.label'))->not->toContain('demo-entity-a');
+    $modelSearch->assertOk();
+    expect($modelSearch->json('results.0.id'))->toStartWith('handle-')
+        ->and($modelSearch->json('results.0.label'))->toBe('Entity');
+
+    $this->getJson('/client/network-explorer/search?q=demo-user-1')->assertJsonCount(0, 'results');
+    $this->getJson('/client/network-explorer/search?q=demo-entity-a')->assertJsonCount(0, 'results');
+    $this->getJson('/client/network-explorer/search?q=demo-network')->assertJsonCount(0, 'results');
 });
 
 it('returns 404 for unknown graphs', function (): void {
@@ -140,7 +150,12 @@ it('serves ETag and answers conditional requests with 304', function (): void {
     $response->assertOk();
     $etag = $response->headers->get('ETag');
 
-    expect($etag)->toBeString()->not->toBe('');
+    expect($etag)->toBeString()->not->toBe('')
+        ->and($response->headers->get('Cache-Control'))->toContain('max-age=120');
+
+    $client = $this->getJson('/client/network-explorer/overview');
+
+    expect($client->headers->get('Cache-Control'))->toContain('max-age=300');
 
     $this->withHeaders(['If-None-Match' => $etag])
         ->getJson('/admin/network-explorer/overview')

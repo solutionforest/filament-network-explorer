@@ -174,7 +174,12 @@ All endpoints:
 - return `application/json` with ETag and `Cache-Control: private`;
 - answer `If-None-Match` with `304 Not Modified`;
 - are cached by dataset revision through `GraphCache`;
-- redact ids, fingerprints, and attribute ids on client panels;
+- redact display ids, fingerprints, attribute ids, and overview leaderboards on
+  client panels;
+- serve entity detail through opaque encrypted handles, and reject raw ids in
+  client mode;
+- restrict client search to display-safe fields (model / OS), so raw ids,
+  fingerprints, and attributes cannot be probed;
 - return `404` for unknown networks or entities.
 
 Payloads are built for rendering, not for mirroring the database: edges carry
@@ -329,7 +334,7 @@ public function panel(Panel $panel): Panel
 }
 ```
 
-### Client panel (scoped, read-only view)
+### Client panel (read-only view)
 
 ```php
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
@@ -349,8 +354,11 @@ public function panel(Panel $panel): Panel
 
 In client mode the plugin registers the `Pages\Client\*` pages instead of the
 administrative ones. Those pages refuse to render unless the current panel has
-the plugin in client mode, and attribute ids / entity fingerprints are redacted
-from both the page payload and the contracts' DTOs.
+the plugin in client mode. Display identifiers are keyed HMAC tokens, entity
+links use encrypted handles that the controller resolves back to the raw id, and
+fingerprints/attributes/leaderboards are redacted. Client search only matches
+display-safe fields. Tenant scoping is the next fix-up round; the current client
+mode is a redacted read-only view, not a tenant boundary.
 
 ## Fluent configuration
 
