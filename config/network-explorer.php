@@ -177,6 +177,10 @@ return [
             // a 2-hop celebrity network can otherwise reach thousands of nodes
             // and tens of chunked queries.
             'max_nodes' => 1000,
+            // Hubs above this degree are shown but not expanded: selecting the
+            // top neighbours of a celebrity must not rank a million edges at
+            // request time.
+            'expand_max_degree' => 10000,
         ],
         'insights' => [
             'growth_window_days' => 7,

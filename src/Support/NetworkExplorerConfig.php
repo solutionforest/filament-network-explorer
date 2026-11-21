@@ -291,6 +291,15 @@ final class NetworkExplorerConfig
         return max(1, $this->toInt($this->value('follow.ego.max_nodes', 1000), 1000));
     }
 
+    /**
+     * Nodes at or above this degree are included in an ego network but not
+     * expanded, so a hub cannot force a million-row sort mid-request.
+     */
+    public function followEgoExpandMaxDegree(): int
+    {
+        return max(1, $this->toInt($this->value('follow.ego.expand_max_degree', 10_000), 10_000));
+    }
+
     public function followGrowthWindowDays(): int
     {
         return max(1, $this->toInt($this->value('follow.insights.growth_window_days', 7), 7));

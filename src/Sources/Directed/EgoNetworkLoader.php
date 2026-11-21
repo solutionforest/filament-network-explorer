@@ -52,12 +52,14 @@ final readonly class EgoNetworkLoader
             $this->config->followEgoMaxNodes(),
         ));
         $edgeBudget = max(100, $maxNodes * 4);
+        $expandMaxDegree = $this->config->followEgoExpandMaxDegree();
 
         $hopByNode = [$nodeId => 0];
         $frontier = [$nodeId];
         $moreIn = [];
         $moreOut = [];
         $skipped = 0;
+        $hubNotExpanded = false;
         /** @var array<string, bool> $edgeMap */
         $edgeMap = [];
         /** @var array<string, FollowNode> $nodeInfo */
@@ -102,6 +104,23 @@ final readonly class EgoNetworkLoader
                     }
 
                     $hopByNode[$id] = $hop;
+
+                    if ($hop >= $hops) {
+                        continue;
+                    }
+
+                    // A hub stays visible as a node but is not expanded: its
+                    // "+N more" counts already explain the omitted neighbours,
+                    // and ranking a million edges for its top 50 would blow the
+                    // cold-request budget.
+                    $degree = $nodeInfo[$id] ?? null;
+
+                    if ($degree instanceof FollowNode && max($degree->inDegree, $degree->outDegree) > $expandMaxDegree) {
+                        $hubNotExpanded = true;
+
+                        continue;
+                    }
+
                     $next[$id] = true;
                 }
             }
@@ -128,7 +147,7 @@ final readonly class EgoNetworkLoader
             hops: $hops,
             nodes: $nodes,
             edges: $edges,
-            truncated: $anyMore || $skipped > 0 || $omittedEdges > 0,
+            truncated: $anyMore || $skipped > 0 || $omittedEdges > 0 || $hubNotExpanded,
             omittedNodes: $skipped,
             omittedEdges: $omittedEdges,
         );
