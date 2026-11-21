@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources\ModelTree;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphInsights;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
@@ -31,7 +30,7 @@ final readonly class InsightCalculator
         $nodes = $tables->graphNodes;
         $networks = $tables->graphNetworks;
 
-        if (! Schema::hasTable($nodes)) {
+        if (! $this->config->hasTable($nodes)) {
             return new GraphInsights(computedAt: $this->now());
         }
 
@@ -41,7 +40,7 @@ final readonly class InsightCalculator
             return new GraphInsights(computedAt: $this->now());
         }
 
-        $networkTotal = Schema::hasTable($networks) ? $this->count($networks, $graph) : 0;
+        $networkTotal = $this->config->hasTable($networks) ? $this->count($networks, $graph) : 0;
         $selfReferrals = $this->count($nodes, $graph, 'self_referral');
         $sharedEntity = $this->count($nodes, $graph, 'on_shared_entity');
         $limit = $this->config->insightLimit();
@@ -113,7 +112,7 @@ final readonly class InsightCalculator
      */
     private function biggestNetworks(string $table, string $graph, int $limit): array
     {
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 

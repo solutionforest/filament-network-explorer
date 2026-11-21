@@ -11,6 +11,7 @@ matches your change before opening a pull request.
 | [PHPStan](phpstan.md) | The type checker complains, or you want to add a type. |
 | [Testing](testing.md) | You add a test or a new package area. |
 | [Performance](performance.md) | You touch a query, a payload or a rebuild. |
+| [Scaling](scaling.md) | You change the generator, the benchmark harness or a budget. |
 
 ## The one rule
 

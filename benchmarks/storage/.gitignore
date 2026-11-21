@@ -1,0 +1,4 @@
+bench.sqlite
+last-run.json
+generation-seconds.txt
+*.log

@@ -184,6 +184,18 @@ it('returns a bounded ego network with omitted counts', function (): void {
     expect($source->ego('missing', 2, new GraphScope))->toBeNull();
 });
 
+it('shows high-degree hubs without expanding them', function (): void {
+    config()->set('network-explorer.follow.ego.expand_max_degree', 1);
+    rebuildFollows();
+
+    $source = NetworkGraph::followSource();
+    $ego = $source->ego('5', 2, new GraphScope(limit: 100));
+
+    expect($ego)->not->toBeNull()
+        ->and(count($ego?->nodes ?? []))->toBe(7)
+        ->and($ego?->truncated)->toBeTrue();
+});
+
 it('serves the following overview and ego endpoints', function (): void {
     $this->actingAs(new User);
 

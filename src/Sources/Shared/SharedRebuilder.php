@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Sources\Directed\UnionFind;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphTableSweeper;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\ReadModelTables;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
+use SolutionForest\FilamentNetworkExplorer\Support\SqlDialect;
 use Throwable;
 
 /**
@@ -39,6 +41,8 @@ final class SharedRebuilder
     public function __construct(
         private readonly NetworkExplorerConfig $config,
         private readonly SharedInsightCalculator $insights,
+        private readonly SqlDialect $dialect,
+        private readonly GraphTableSweeper $sweeper,
     ) {}
 
     public function rebuild(GraphDefinition $graph, bool $full = false): GraphRebuildResult
@@ -70,22 +74,22 @@ final class SharedRebuilder
             return false;
         }
 
-        if (! Schema::hasTable($graph->pivotTable)) {
+        if (! $this->config->hasTable($graph->pivotTable)) {
             return false;
         }
 
-        return Schema::hasTable($tables->graphPairs)
-            && Schema::hasTable($tables->graphSharedNodes)
-            && Schema::hasTable($tables->graphSharedGroups);
+        return $this->config->hasTable($tables->graphPairs)
+            && $this->config->hasTable($tables->graphSharedNodes)
+            && $this->config->hasTable($tables->graphSharedGroups);
     }
 
     private function clear(string $graph, ReadModelTables $tables): void
     {
-        DB::table($tables->graphPairs)->where('graph', $graph)->delete();
-        DB::table($tables->graphSharedNodes)->where('graph', $graph)->delete();
-        DB::table($tables->graphSharedGroups)->where('graph', $graph)->delete();
+        $this->sweeper->clear($tables->graphPairs, $graph);
+        $this->sweeper->clear($tables->graphSharedNodes, $graph);
+        $this->sweeper->clear($tables->graphSharedGroups, $graph);
 
-        if (Schema::hasTable($tables->graphInsights)) {
+        if ($this->config->hasTable($tables->graphInsights)) {
             DB::table($tables->graphInsights)->where('graph', $graph)->where('key', 'shared')->delete();
         }
     }
@@ -104,7 +108,7 @@ final class SharedRebuilder
         $minShared = max(1, $graph->minShared);
 
         $this->dropTemporary(self::PAIRS);
-        DB::statement('CREATE TEMPORARY TABLE '.self::PAIRS.' (node_a VARCHAR(191) NOT NULL, node_b VARCHAR(191) NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::PAIRS.' (node_a VARCHAR(191) NOT NULL, node_b VARCHAR(191) NOT NULL)'));
 
         $columns = array_values(array_filter([$node, $via, $occurredKey]));
         $query = DB::table((string) $graph->pivotTable)->select($columns);
@@ -119,7 +123,10 @@ final class SharedRebuilder
         /** @var array<string, true> $seen */
         $seen = [];
 
-        $flush = function () use (&$members, &$seen): void {
+        $pending = 0;
+        DB::beginTransaction();
+
+        $flush = function () use (&$members, &$seen, &$pending): void {
             if (count($members) < 2) {
                 $members = [];
                 $seen = [];
@@ -140,8 +147,17 @@ final class SharedRebuilder
                 }
             }
 
-            foreach (array_chunk($buffer, 500) as $slice) {
+            $pairBatch = in_array($this->dialect->driver(), ['sqlite'], true) ? 400 : 5000;
+
+            foreach (array_chunk($buffer, $pairBatch) as $slice) {
                 DB::table(self::PAIRS)->insert($slice);
+                $pending += count($slice);
+            }
+
+            if ($pending >= 100_000) {
+                DB::commit();
+                DB::beginTransaction();
+                $pending = 0;
             }
 
             $members = [];
@@ -177,6 +193,7 @@ final class SharedRebuilder
         });
 
         $flush();
+        DB::commit();
 
         DB::statement('CREATE INDEX '.self::PAIRS.'_pair ON '.self::PAIRS.' (node_a, node_b)');
 
@@ -204,21 +221,25 @@ final class SharedRebuilder
         $this->dropTemporary(self::DEGREE);
         $this->dropTemporary(self::COUNTS);
 
-        DB::statement('CREATE TEMPORARY TABLE '.self::DEGREE.' (node_id VARCHAR(191) NOT NULL, partner_count INTEGER NOT NULL, repeat_partner_count INTEGER NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::DEGREE.' (node_id VARCHAR(191) NOT NULL, partner_count INTEGER NOT NULL, repeat_partner_count INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::DEGREE.'_node ON '.self::DEGREE.' (node_id)');
 
-        foreach (['node_a', 'node_b'] as $column) {
-            DB::insert(
-                'INSERT INTO '.self::DEGREE.' (node_id, partner_count, repeat_partner_count)
-                 SELECT '.$column.', COUNT(*), SUM(CASE WHEN weight > 1 THEN 1 ELSE 0 END)
-                 FROM '.$tables->graphPairs.'
-                 WHERE graph = ?
-                 GROUP BY '.$column,
-                [$name],
-            );
-        }
+        DB::insert(
+            'INSERT INTO '.self::DEGREE.' (node_id, partner_count, repeat_partner_count)
+             SELECT node_id, SUM(partner_count), SUM(repeat_partner_count) FROM (
+                 SELECT node_a AS node_id, COUNT(*) AS partner_count,
+                        SUM(CASE WHEN weight > 1 THEN 1 ELSE 0 END) AS repeat_partner_count
+                 FROM '.$tables->graphPairs.' WHERE graph = ? GROUP BY node_a
+                 UNION ALL
+                 SELECT node_b AS node_id, COUNT(*) AS partner_count,
+                        SUM(CASE WHEN weight > 1 THEN 1 ELSE 0 END) AS repeat_partner_count
+                 FROM '.$tables->graphPairs.' WHERE graph = ? GROUP BY node_b
+             ) AS combined
+             GROUP BY node_id',
+            [$name, $name],
+        );
 
-        DB::statement('CREATE TEMPORARY TABLE '.self::COUNTS.' (node_id VARCHAR(191) NOT NULL, shared_count INTEGER NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::COUNTS.' (node_id VARCHAR(191) NOT NULL, shared_count INTEGER NOT NULL)'));
         DB::statement('CREATE INDEX '.self::COUNTS.'_node ON '.self::COUNTS.' (node_id)');
 
         $countQuery = DB::table((string) $graph->pivotTable)
@@ -236,6 +257,8 @@ final class SharedRebuilder
             ->groupBy($node)
             ->get();
 
+        $buffer = [];
+
         foreach ($rows as $row) {
             $data = Row::toArray($row);
             $id = $this->idValue($data[$node] ?? null);
@@ -244,19 +267,39 @@ final class SharedRebuilder
                 continue;
             }
 
-            DB::table(self::COUNTS)->insert([
+            $buffer[] = [
                 'node_id' => $id,
                 'shared_count' => Row::int($data, 'aggregate'),
-            ]);
+            ];
+
+            if (count($buffer) >= 1000) {
+                DB::table(self::COUNTS)->insert($buffer);
+                $buffer = [];
+            }
         }
+
+        if ($buffer !== []) {
+            DB::table(self::COUNTS)->insert($buffer);
+        }
+
+        // MySQL cannot reference a temporary table twice in one statement, so
+        // the paired nodes and the unpaired nodes are written in two passes.
+        DB::insert(
+            'INSERT INTO '.$tables->graphSharedNodes.' (graph, node_id, shared_count, partner_count, repeat_partner_count, created_at, updated_at)
+             SELECT ?, d.node_id, COALESCE(c.shared_count, 0), d.partner_count, d.repeat_partner_count, ?, ?
+             FROM '.self::DEGREE.' d
+             LEFT JOIN '.self::COUNTS.' c ON c.node_id = d.node_id',
+            [$name, $now->toDateTimeString(), $now->toDateTimeString()],
+        );
 
         DB::insert(
             'INSERT INTO '.$tables->graphSharedNodes.' (graph, node_id, shared_count, partner_count, repeat_partner_count, created_at, updated_at)
-             SELECT ?, n.node_id, COALESCE(c.shared_count, 0), COALESCE(d.partner_count, 0), COALESCE(d.repeat_partner_count, 0), ?, ?
-             FROM (SELECT node_id FROM '.self::COUNTS.' UNION SELECT node_id FROM '.self::DEGREE.') AS n
-             LEFT JOIN (SELECT node_id, MAX(shared_count) AS shared_count FROM '.self::COUNTS.' GROUP BY node_id) c ON c.node_id = n.node_id
-             LEFT JOIN (SELECT node_id, SUM(partner_count) AS partner_count, SUM(repeat_partner_count) AS repeat_partner_count FROM '.self::DEGREE.' GROUP BY node_id) d ON d.node_id = n.node_id',
-            [$name, $now->toDateTimeString(), $now->toDateTimeString()],
+             SELECT ?, c.node_id, c.shared_count, 0, 0, ?, ?
+             FROM '.self::COUNTS.' c
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM '.$tables->graphSharedNodes.' g WHERE g.graph = ? AND g.node_id = c.node_id
+             )',
+            [$name, $now->toDateTimeString(), $now->toDateTimeString(), $name],
         );
 
         $this->dropTemporary(self::DEGREE);
@@ -268,11 +311,9 @@ final class SharedRebuilder
         $sets = new UnionFind;
 
         DB::table($tables->graphPairs)
-            ->select('node_a', 'node_b')
+            ->select('id', 'node_a', 'node_b')
             ->where('graph', $graph->name)
-            ->orderBy('node_a')
-            ->orderBy('node_b')
-            ->chunk(5000, function ($rows) use ($sets): void {
+            ->chunkById(5000, function ($rows) use ($sets): void {
                 foreach ($rows as $row) {
                     $data = Row::toArray($row);
                     $a = Row::string($data, 'node_a');
@@ -287,7 +328,7 @@ final class SharedRebuilder
             });
 
         $this->dropTemporary(self::GROUPS);
-        DB::statement('CREATE TEMPORARY TABLE '.self::GROUPS.' (node_id VARCHAR(191) NOT NULL, group_id VARCHAR(191) NOT NULL)');
+        DB::statement(str_replace('VARCHAR(191)', $this->dialect->varchar(), 'CREATE TEMPORARY TABLE '.self::GROUPS.' (node_id VARCHAR(191) NOT NULL, group_id VARCHAR(191) NOT NULL)'));
         DB::statement('CREATE INDEX '.self::GROUPS.'_node ON '.self::GROUPS.' (node_id)');
 
         foreach ($sets->groups() as $members) {
@@ -407,7 +448,7 @@ final class SharedRebuilder
 
     private function writeInsights(GraphDefinition $graph, ReadModelTables $tables): void
     {
-        if (! Schema::hasTable($tables->graphInsights)) {
+        if (! $this->config->hasTable($tables->graphInsights)) {
             return;
         }
 

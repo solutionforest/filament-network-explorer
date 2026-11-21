@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Sources\Directed;
 
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\EgoNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\FollowEdge;
 use SolutionForest\FilamentNetworkExplorer\Data\FollowNode;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
-use SolutionForest\FilamentNetworkExplorer\Support\ReadModelTables;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
 /**
@@ -32,7 +31,7 @@ final readonly class EgoNetworkLoader
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphDirectedNodes) || ! Schema::hasTable($tables->graphEdges)) {
+        if (! $this->config->hasTable($tables->graphDirectedNodes) || ! $this->config->hasTable($tables->graphEdges)) {
             return null;
         }
 
@@ -50,29 +49,45 @@ final readonly class EgoNetworkLoader
         $maxNodes = max(1, min(
             $scope->limit > 0 ? $scope->limit : $this->config->maxNodesPerView(),
             $this->config->maxNodesPerView(),
+            $this->config->followEgoMaxNodes(),
         ));
         $edgeBudget = max(100, $maxNodes * 4);
+        $expandMaxDegree = $this->config->followEgoExpandMaxDegree();
 
         $hopByNode = [$nodeId => 0];
         $frontier = [$nodeId];
         $moreIn = [];
         $moreOut = [];
         $skipped = 0;
+        $hubNotExpanded = false;
+        /** @var array<string, bool> $edgeMap */
+        $edgeMap = [];
+        /** @var array<string, FollowNode> $nodeInfo */
+        $nodeInfo = [$nodeId => $this->followNode(Row::toArray($root), $nodeId)];
 
         for ($hop = 1; $hop <= $hops && $frontier !== []; $hop++) {
-            $degrees = $this->degrees($graph->name, $tables, $frontier);
-            $incoming = $this->neighbours($tables->graphEdges, $graph->name, 'to_id', 'from_id', $frontier, $fanout);
-            $outgoing = $this->neighbours($tables->graphEdges, $graph->name, 'from_id', 'to_id', $frontier, $fanout);
+            $incoming = $this->neighbours($tables->graphEdges, $tables->graphDirectedNodes, $graph->name, 'to_id', 'from_id', $frontier, $fanout, $nodeInfo);
+            $outgoing = $this->neighbours($tables->graphEdges, $tables->graphDirectedNodes, $graph->name, 'from_id', 'to_id', $frontier, $fanout, $nodeInfo);
             $next = [];
 
             foreach ($frontier as $anchor) {
                 $includedIn = count($incoming[$anchor] ?? []);
                 $includedOut = count($outgoing[$anchor] ?? []);
-                $degree = $degrees[$anchor] ?? null;
+                $degree = $nodeInfo[$anchor] ?? null;
 
                 if ($degree instanceof FollowNode) {
                     $moreIn[$anchor] = max(0, $degree->inDegree - $includedIn);
                     $moreOut[$anchor] = max(0, $degree->outDegree - $includedOut);
+                }
+
+                foreach ($incoming[$anchor] ?? [] as $neighbour) {
+                    $key = $neighbour['id']."\x1f".$anchor;
+                    $edgeMap[$key] = ($edgeMap[$key] ?? false) || $neighbour['mutual'];
+                }
+
+                foreach ($outgoing[$anchor] ?? [] as $neighbour) {
+                    $key = $anchor."\x1f".$neighbour['id'];
+                    $edgeMap[$key] = ($edgeMap[$key] ?? false) || $neighbour['mutual'];
                 }
 
                 foreach ([...($incoming[$anchor] ?? []), ...($outgoing[$anchor] ?? [])] as $neighbour) {
@@ -89,6 +104,23 @@ final readonly class EgoNetworkLoader
                     }
 
                     $hopByNode[$id] = $hop;
+
+                    if ($hop >= $hops) {
+                        continue;
+                    }
+
+                    // A hub stays visible as a node but is not expanded: its
+                    // "+N more" counts already explain the omitted neighbours,
+                    // and ranking a million edges for its top 50 would blow the
+                    // cold-request budget.
+                    $degree = $nodeInfo[$id] ?? null;
+
+                    if ($degree instanceof FollowNode && max($degree->inDegree, $degree->outDegree) > $expandMaxDegree) {
+                        $hubNotExpanded = true;
+
+                        continue;
+                    }
+
                     $next[$id] = true;
                 }
             }
@@ -97,8 +129,8 @@ final readonly class EgoNetworkLoader
         }
 
         $ids = array_keys($hopByNode);
-        $nodes = $this->nodes($graph->name, $tables, $ids, $hopByNode, $moreIn, $moreOut, $nodeId);
-        [$edges, $omittedEdges] = $this->edges($graph->name, $tables, array_map('strval', $ids), $edgeBudget);
+        $nodes = $this->nodes($nodeInfo, $ids, $hopByNode, $moreIn, $moreOut, $nodeId);
+        [$edges, $omittedEdges] = $this->collectEdges($edgeMap, $hopByNode, $edgeBudget);
 
         $anyMore = false;
 
@@ -115,57 +147,41 @@ final readonly class EgoNetworkLoader
             hops: $hops,
             nodes: $nodes,
             edges: $edges,
-            truncated: $anyMore || $skipped > 0 || $omittedEdges > 0,
+            truncated: $anyMore || $skipped > 0 || $omittedEdges > 0 || $hubNotExpanded,
             omittedNodes: $skipped,
             omittedEdges: $omittedEdges,
         );
     }
 
     /**
-     * @param  list<string>  $ids
-     * @return array<string, FollowNode>
+     * @param  array<array-key, mixed>  $data
      */
-    private function degrees(string $graph, ReadModelTables $tables, array $ids): array
+    private function followNode(array $data, string $id): FollowNode
     {
-        $degrees = [];
+        $community = Row::string($data, 'community_id');
 
-        foreach (array_chunk($ids, 400) as $slice) {
-            $rows = DB::table($tables->graphDirectedNodes)
-                ->select('node_id', 'in_degree', 'out_degree', 'mutual_count', 'community_id')
-                ->where('graph', $graph)
-                ->whereIn('node_id', $slice)
-                ->get();
-
-            foreach ($rows as $row) {
-                $data = Row::toArray($row);
-                $id = Row::string($data, 'node_id');
-
-                if ($id === '') {
-                    continue;
-                }
-
-                $community = Row::string($data, 'community_id');
-
-                $degrees[$id] = new FollowNode(
-                    id: $id,
-                    inDegree: Row::int($data, 'in_degree'),
-                    outDegree: Row::int($data, 'out_degree'),
-                    mutualCount: Row::int($data, 'mutual_count'),
-                    communityId: $community === '' ? null : $community,
-                );
-            }
-        }
-
-        return $degrees;
+        return new FollowNode(
+            id: $id,
+            inDegree: Row::int($data, 'in_degree'),
+            outDegree: Row::int($data, 'out_degree'),
+            mutualCount: Row::int($data, 'mutual_count'),
+            communityId: $community === '' ? null : $community,
+        );
     }
 
     /**
      * One direction of a frontier, limited per anchor.
      *
+     * The query joins the per-node aggregates so the same statement returns
+     * the neighbour's degree, community and mutual count. That removes a
+     * separate degree query per hop (and per 400 ids) while keeping exactly
+     * two statements per frontier level.
+     *
      * @param  list<string>  $frontier
+     * @param  array<string, FollowNode>  $nodeInfo
      * @return array<string, list<array{id: string, mutual: bool}>>
      */
-    private function neighbours(string $edges, string $graph, string $anchor, string $neighbour, array $frontier, int $fanout): array
+    private function neighbours(string $edges, string $nodes, string $graph, string $anchor, string $neighbour, array $frontier, int $fanout, array &$nodeInfo): array
     {
         $result = [];
 
@@ -174,21 +190,20 @@ final readonly class EgoNetworkLoader
         }
 
         if (count($frontier) === 1) {
-            $rows = DB::table($edges)
-                ->select($neighbour.' as neighbour', 'mutual')
-                ->where('graph', $graph)
-                ->where($anchor, $frontier[0])
-                ->orderBy($neighbour)
+            $rows = DB::table($edges.' as e')
+                ->select('e.'.$neighbour.' as neighbour', 'e.mutual', 'd.in_degree', 'd.out_degree', 'd.mutual_count', 'd.community_id')
+                ->leftJoin($nodes.' as d', function (JoinClause $join) use ($graph, $neighbour): void {
+                    $join->on('d.node_id', '=', 'e.'.$neighbour)
+                        ->where('d.graph', '=', $graph);
+                })
+                ->where('e.graph', $graph)
+                ->where('e.'.$anchor, $frontier[0])
+                ->orderBy('e.'.$neighbour)
                 ->limit($fanout)
                 ->get();
 
             foreach ($rows as $row) {
-                $data = Row::toArray($row);
-                $id = Row::string($data, 'neighbour');
-
-                if ($id !== '') {
-                    $result[$frontier[0]][] = ['id' => $id, 'mutual' => $this->boolValue($data['mutual'] ?? null)];
-                }
+                $this->record($result, $nodeInfo, $frontier[0], Row::toArray($row), 'neighbour');
             }
 
             return $result;
@@ -198,13 +213,17 @@ final readonly class EgoNetworkLoader
             $placeholders = implode(',', array_fill(0, count($slice), '?'));
 
             $rows = DB::select(
-                'SELECT anchor, neighbour, mutual FROM (
+                'SELECT ranked.anchor, ranked.neighbour, ranked.mutual,
+                        d.in_degree, d.out_degree, d.mutual_count, d.community_id
+                 FROM (
                     SELECT '.$anchor.' AS anchor, '.$neighbour.' AS neighbour, mutual,
                            ROW_NUMBER() OVER (PARTITION BY '.$anchor.' ORDER BY '.$neighbour.') AS rn
                     FROM '.$edges.'
                     WHERE graph = ? AND '.$anchor.' IN ('.$placeholders.')
-                ) AS ranked WHERE rn <= ?',
-                [$graph, ...$slice, $fanout],
+                 ) AS ranked
+                 LEFT JOIN '.$nodes.' d ON d.graph = ? AND d.node_id = ranked.neighbour
+                 WHERE ranked.rn <= ?',
+                [$graph, ...$slice, $graph, $fanout],
             );
 
             foreach ($rows as $row) {
@@ -214,13 +233,12 @@ final readonly class EgoNetworkLoader
 
                 $data = Row::toArray($row);
                 $anchorId = Row::string($data, 'anchor');
-                $id = Row::string($data, 'neighbour');
 
-                if ($anchorId === '' || $id === '') {
+                if ($anchorId === '') {
                     continue;
                 }
 
-                $result[$anchorId][] = ['id' => $id, 'mutual' => $this->boolValue($data['mutual'] ?? null)];
+                $this->record($result, $nodeInfo, $anchorId, $data, 'neighbour');
             }
         }
 
@@ -228,26 +246,36 @@ final readonly class EgoNetworkLoader
     }
 
     /**
+     * @param  array<string, list<array{id: string, mutual: bool}>>  $result
+     * @param  array<string, FollowNode>  $nodeInfo
+     * @param  array<array-key, mixed>  $data
+     */
+    private function record(array &$result, array &$nodeInfo, string $anchor, array $data, string $key): void
+    {
+        $id = Row::string($data, $key);
+
+        if ($id === '') {
+            return;
+        }
+
+        $nodeInfo[$id] ??= $this->followNode($data, $id);
+        $result[$anchor][] = ['id' => $id, 'mutual' => $this->boolValue($data['mutual'] ?? null)];
+    }
+
+    /**
+     * @param  array<string, FollowNode>  $nodeInfo
      * @param  list<string>  $ids
      * @param  array<string, int>  $hopByNode
      * @param  array<string, int>  $moreIn
      * @param  array<string, int>  $moreOut
      * @return list<FollowNode>
      */
-    private function nodes(string $graph, ReadModelTables $tables, array $ids, array $hopByNode, array $moreIn, array $moreOut, string $rootId): array
+    private function nodes(array $nodeInfo, array $ids, array $hopByNode, array $moreIn, array $moreOut, string $rootId): array
     {
-        $degrees = $this->degrees($graph, $tables, $ids);
-
-        foreach ($ids as $id) {
-            if (! isset($degrees[$id])) {
-                $degrees[$id] = new FollowNode(id: $id);
-            }
-        }
-
         $nodes = [];
 
         foreach ($ids as $id) {
-            $node = $degrees[$id];
+            $node = $nodeInfo[$id] ?? new FollowNode(id: $id);
             $in = $moreIn[$id] ?? 0;
             $out = $moreOut[$id] ?? 0;
 
@@ -262,52 +290,40 @@ final readonly class EgoNetworkLoader
     }
 
     /**
-     * @param  list<string>  $ids
+     * Turn the traversal's discovered edges into payload edges.
+     *
+     * The neighbour queries already returned every edge the ego network
+     * walks, so this no longer re-reads `graph_edges` with two large `IN`
+     * lists per 400 ids (which dominated the cold request at scale).
+     *
+     * @param  array<string, bool>  $edgeMap
+     * @param  array<string, int>  $hopByNode
      * @return array{0: list<FollowEdge>, 1: int}
      */
-    private function edges(string $graph, ReadModelTables $tables, array $ids, int $budget): array
+    private function collectEdges(array $edgeMap, array $hopByNode, int $budget): array
     {
-        $edges = [];
-        $total = 0;
+        ksort($edgeMap);
+        $keys = [];
 
-        foreach (array_chunk($ids, 400) as $slice) {
-            $total += DB::table($tables->graphEdges)
-                ->where('graph', $graph)
-                ->whereIn('from_id', $slice)
-                ->whereIn('to_id', $slice)
-                ->count();
+        foreach ($edgeMap as $key => $mutual) {
+            [$from, $to] = explode("\x1f", $key, 2);
+
+            if ($from === '' || $to === '' || ! isset($hopByNode[$from]) || ! isset($hopByNode[$to])) {
+                continue;
+            }
+
+            $keys[] = [$from, $to, $mutual];
         }
 
-        foreach (array_chunk($ids, 400) as $slice) {
+        $total = count($keys);
+        $edges = [];
+
+        foreach ($keys as [$from, $to, $mutual]) {
             if (count($edges) >= $budget) {
                 break;
             }
 
-            $rows = DB::table($tables->graphEdges)
-                ->select('from_id', 'to_id', 'mutual')
-                ->where('graph', $graph)
-                ->whereIn('from_id', $slice)
-                ->whereIn('to_id', $slice)
-                ->orderBy('from_id')
-                ->orderBy('to_id')
-                ->limit($budget - count($edges))
-                ->get();
-
-            foreach ($rows as $row) {
-                $data = Row::toArray($row);
-                $from = Row::string($data, 'from_id');
-                $to = Row::string($data, 'to_id');
-
-                if ($from === '' || $to === '') {
-                    continue;
-                }
-
-                $edges[] = new FollowEdge(
-                    fromId: $from,
-                    toId: $to,
-                    mutual: $this->boolValue($data['mutual'] ?? null),
-                );
-            }
+            $edges[] = new FollowEdge(fromId: $from, toId: $to, mutual: $mutual);
         }
 
         return [$edges, max(0, $total - count($edges))];

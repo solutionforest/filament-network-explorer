@@ -6,7 +6,6 @@ namespace SolutionForest\FilamentNetworkExplorer\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
@@ -130,7 +129,7 @@ trait HasReferralGraph
     {
         $table = $this->referralNodesTable();
 
-        if (! Schema::hasTable($table)) {
+        if (! app(NetworkExplorerConfig::class)->hasTable($table)) {
             return null;
         }
 

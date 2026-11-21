@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
 use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
@@ -294,4 +295,19 @@ it('exposes convenience helpers on the bound model', function (): void {
         ->and($b->isSelfReferral())->toBeFalse()
         ->and($b->referralNetwork()->count())->toBe(6)
         ->and($a->referralParentKey())->toBe('referred_by_id');
+});
+
+it('finds graph nodes by id prefix through the search contract', function (): void {
+    rebuildModelTreeReferrals();
+
+    $results = app(GraphSearch::class)->search('2', 25, true);
+
+    expect($results)->not->toBeEmpty()
+        ->and($results[0]->type)->toBe('user')
+        ->and($results[0]->id)->toBe('2')
+        ->and($results[0]->contextId)->toBe('1');
+
+    $missing = app(GraphSearch::class)->search('999', 25, true);
+
+    expect($missing)->toBeEmpty();
 });

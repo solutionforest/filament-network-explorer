@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphInsightSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
@@ -60,7 +59,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
     {
         $table = $this->config->tables()->graphNetworks;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -91,7 +90,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
     {
         $table = $this->config->tables()->graphNetworks;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return null;
         }
 
@@ -118,7 +117,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
     {
         $table = $this->config->tables()->graphNodes;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -174,7 +173,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
     {
         $table = $this->config->tables()->graphInsights;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return new GraphInsights;
         }
 
@@ -220,7 +219,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
     {
         $table = $this->config->tables()->graphNodes;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -257,7 +256,7 @@ final class ModelTreeGraphSource implements GraphInsightSource, GraphSource, Ref
     {
         $table = $this->config->tables()->graphNodes;
 
-        if (! Schema::hasTable($table) || $allowedIds === []) {
+        if (! $this->config->hasTable($table) || $allowedIds === []) {
             return [];
         }
 

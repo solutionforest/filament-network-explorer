@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
@@ -45,7 +44,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $table = $this->config->tables()->referralStats;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -75,7 +74,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $table = $this->config->tables()->referralStats;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return null;
         }
 
@@ -99,7 +98,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $table = $this->config->tables()->referralClosure;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -205,7 +204,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $table = $this->config->tables()->referralClosure;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return [];
         }
 
@@ -263,7 +262,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         $tables = $this->config->tables();
         $entityIds = $this->linkedEntityIds();
 
-        if (Schema::hasTable($tables->entityAttributeLinks) && $entityIds !== []) {
+        if ($this->config->hasTable($tables->entityAttributeLinks) && $entityIds !== []) {
             $flags = [];
 
             foreach (array_chunk(array_keys($entityIds), 400) as $entityChunk) {
@@ -316,7 +315,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
 
         $table = $this->config->tables()->entityLinks;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return $this->linkedEntityIds = [];
         }
 
@@ -346,7 +345,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->entityLinks) || ! Schema::hasTable($tables->entityClusterMembers)) {
+        if (! $this->config->hasTable($tables->entityLinks) || ! $this->config->hasTable($tables->entityClusterMembers)) {
             return [];
         }
 
@@ -510,7 +509,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $table = $this->config->tables()->referralClosure;
 
-        if (! Schema::hasTable($table) || $allowedIds === []) {
+        if (! $this->config->hasTable($table) || $allowedIds === []) {
             return [];
         }
 
@@ -550,7 +549,7 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $table = $this->config->tables()->referralStats;
 
-        if (! Schema::hasTable($table)) {
+        if (! $this->config->hasTable($table)) {
             return '';
         }
 

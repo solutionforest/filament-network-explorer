@@ -6,10 +6,26 @@ namespace SolutionForest\FilamentNetworkExplorer\Support;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\Schema;
 
-final readonly class NetworkExplorerConfig
+final class NetworkExplorerConfig
 {
-    public function __construct(private Container $container) {}
+    /** @var array<string, bool> */
+    private array $tableExistence = [];
+
+    public function __construct(private readonly Container $container) {}
+
+    /**
+     * Whether a read-model table exists, memoised for the request.
+     *
+     * Sources probe tables on every call; without this each probe is a
+     * `sqlite_master`/`information_schema` round trip and a single endpoint
+     * easily doubles its query count.
+     */
+    public function hasTable(string $table): bool
+    {
+        return $this->tableExistence[$table] ??= Schema::hasTable($table);
+    }
 
     public function clientView(): bool
     {
@@ -268,6 +284,20 @@ final readonly class NetworkExplorerConfig
     public function followEgoFanout(): int
     {
         return max(1, $this->toInt($this->value('follow.ego.fanout', 50), 50));
+    }
+
+    public function followEgoMaxNodes(): int
+    {
+        return max(1, $this->toInt($this->value('follow.ego.max_nodes', 1000), 1000));
+    }
+
+    /**
+     * Nodes at or above this degree are included in an ego network but not
+     * expanded, so a hub cannot force a million-row sort mid-request.
+     */
+    public function followEgoExpandMaxDegree(): int
+    {
+        return max(1, $this->toInt($this->value('follow.ego.expand_max_degree', 10_000), 10_000));
     }
 
     public function followGrowthWindowDays(): int

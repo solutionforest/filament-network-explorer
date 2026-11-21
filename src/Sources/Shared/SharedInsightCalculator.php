@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Sources\Shared;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Data\SharedInsights;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
@@ -33,9 +32,9 @@ final readonly class SharedInsightCalculator
     {
         $tables = $this->config->tables();
 
-        if (! Schema::hasTable($tables->graphSharedNodes)
-            || ! Schema::hasTable($tables->graphPairs)
-            || ! Schema::hasTable($tables->graphSharedGroups)) {
+        if (! $this->config->hasTable($tables->graphSharedNodes)
+            || ! $this->config->hasTable($tables->graphPairs)
+            || ! $this->config->hasTable($tables->graphSharedGroups)) {
             return new SharedInsights(computedAt: $this->now());
         }
 
