@@ -10,6 +10,7 @@ use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Route;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
+use SolutionForest\FilamentNetworkExplorer\Http\Controllers\RelatedGraphController;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\FollowingNetworkExplorer as ClientFollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
@@ -131,6 +132,7 @@ final class NetworkExplorerPlugin implements Plugin
                     Route::get('follows/people/{person}/ego', [GraphController::class, 'followEgo'])->name('follows.ego');
                     Route::get('shared/overview', [GraphController::class, 'sharedOverview'])->name('shared.overview');
                     Route::get('shared/groups/{group}', [GraphController::class, 'sharedGroup'])->name('shared.groups.show');
+                    Route::get('related/{graph}/{node}', [RelatedGraphController::class, 'open'])->name('related');
                 });
         });
     }

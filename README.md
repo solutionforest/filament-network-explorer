@@ -25,6 +25,7 @@ reviews and community insights.
 | **Following explorer** | Who follows whom, communities, and one person's network. |
 | **Co-play explorer** | Who plays with whom, and how often. |
 | **Quick look** | A dialog with one person's links and their rewards per year. |
+| **Related graph action** | A row action that opens one node's graph in a slide-over or on the page. |
 
 Every page also works in a **client panel**, where ids and details are hidden.
 
@@ -35,6 +36,8 @@ Every page also works in a **client panel**, where ids and details are hidden.
 | ![Groups of items that share details](docs/screenshots/entity-map-admin.png) | ![Quick look: partners and reward redemptions per year](docs/screenshots/quick-look-dialog-admin.png) |
 | **Co-play group** | **Client view (ids hidden)** |
 | ![Players linked by matches played together](docs/screenshots/shared-group-admin.png) | ![Client view of a referral network](docs/screenshots/referral-graph-client.png) |
+| **Related graph slide-over** | **Follow explorer overview** |
+| ![A table row opening that person's graph in a slide-over](docs/screenshots/related-graph-drawer-admin.png) | ![Follow communities and insights](docs/screenshots/follow-overview-admin.png) |
 
 ## How it works
 
@@ -134,6 +137,37 @@ tables.
 You can also use `QuickLookWidget::make(['graph' => 'follows'])` on a
 dashboard, the **Quick look** page, or `NetworkGraph::quickLook('referrals', '42')`
 in code.
+
+## Related graph action
+
+Open a row's relationship graph without leaving the table. The same explorer
+that powers the full page mounts in a slide-over, already focused on that node.
+**Open full view** (or the page variant) goes to the full explorer instead.
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Actions\RelatedGraphAction;
+
+$table->recordActions([
+    // Slide-over (the default).
+    RelatedGraphAction::make()->graph('follows'),
+
+    // Full page, deep-linked with `?focus=`.
+    RelatedGraphAction::make('openFollowGraph')
+        ->label('Open full view')
+        ->graph('follows')
+        ->page(),
+]);
+```
+
+Use `->kind('directed')` (or `'tree'` / `'shared'`) to name the kind instead
+of the graph. The row key is the node id; pass another id with
+`->node(fn (User $record) => $record->uuid)`.
+It works for the `tree`, `directed` and `shared` graph the panel shows: the
+action hides itself when the panel has that explorer turned off. Tree and
+shared graphs open the row's whole network or group; a directed graph opens the
+person's ego network. Client panels get handles, never raw ids.
+
+The workbench demo has a **Follow people** resource with both presentations.
 
 ## Client panel
 

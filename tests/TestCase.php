@@ -64,5 +64,11 @@ abstract class TestCase extends BaseTestCase
             'prefix' => '',
             'foreign_key_constraints' => true,
         ]);
+
+        // Register every explorer page in the test panels so deep links and
+        // redirects can be exercised; individual tests can still switch a view
+        // off at request time to check the 404 behaviour.
+        $app['config']->set('network-explorer.views.follow_explorer', true);
+        $app['config']->set('network-explorer.views.shared_explorer', true);
     }
 }

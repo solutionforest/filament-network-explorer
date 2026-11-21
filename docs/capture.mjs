@@ -217,11 +217,24 @@ try {
     await page.waitForTimeout(2800)
     await caption('7 · "Open full view" jumps to the explorer, focused on that person.')
 
-    // 6. Client panel: same views, identifiers hidden.
+    // 6. Related graph action: a table row opens that person's graph in a drawer.
+    await page.goto(`${baseUrl}/admin/follow-people`)
+    await page.waitForLoadState('networkidle')
+    await page.getByPlaceholder('Search').fill('Creator 1')
+    await page.waitForTimeout(1500)
+    await caption('8 · Related graph: open any row without leaving the table, focused on that person.')
+    await page.locator('tr', { hasText: 'Creator 1' }).first().locator('[wire\\:click*="relatedGraph"]').first().click()
+    await page.waitForSelector('.fi-network-related-graph .network-explorer__canvas', { timeout: 30_000 })
+    await page.waitForTimeout(2800)
+    await hideCaption()
+    await screenshot('related-graph-drawer-admin.png')
+    await caption('8 · Related graph: open any row without leaving the table, focused on that person.')
+
+    // 7. Client panel: same views, identifiers hidden.
     await page.goto(`${baseUrl}/client/entity-relationship-map`)
     await settle()
     await screenshot('entity-map-client.png')
-    await caption('8 · Client panel: the same pictures, with ids and details hidden.')
+    await caption('9 · Client panel: the same pictures, with ids and details hidden.')
 
     await page.goto(`${baseUrl}/client/referral-network-explorer`)
     await settleCards()
@@ -238,7 +251,7 @@ try {
     await settleCards()
     await openReferralGraph()
     await screenshot('shared-group-client.png')
-    await caption('8 · Client panel: the same pictures, with ids and details hidden.')
+    await caption('9 · Client panel: the same pictures, with ids and details hidden.')
 
     const fallbacks = await page.locator('.network-explorer__canvas--2d').count()
     console.log(`2D fallback canvases on the last page: ${fallbacks}`)

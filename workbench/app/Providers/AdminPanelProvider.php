@@ -7,6 +7,7 @@ namespace Workbench\App\Providers;
 use Filament\Panel;
 use Filament\PanelProvider;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
+use Workbench\App\Filament\Resources\FollowPeople\FollowPersonResource;
 use Workbench\App\Http\Middleware\AutoLoginDemoUser;
 
 final class AdminPanelProvider extends PanelProvider
@@ -20,6 +21,9 @@ final class AdminPanelProvider extends PanelProvider
             ->login()
             ->middleware([AutoLoginDemoUser::class])
             ->brandName('Network Explorer Demo')
+            ->resources([
+                FollowPersonResource::class,
+            ])
             ->plugin(
                 NetworkExplorerPlugin::make()
                     ->graphs(['referrals', 'shared-attributes', 'follows', 'co-play'])
