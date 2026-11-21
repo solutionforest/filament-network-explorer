@@ -12,6 +12,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralEdge;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -30,9 +31,15 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
      *
      * @var array<string, true>|null
      */
-    private ?array $sharedEntityAttributes = null;
+    private ?array $sharedAttributeIndex = null;
 
-    public function __construct(private readonly NetworkExplorerConfig $config) {}
+    /** @var array<string, true>|null */
+    private ?array $linkedEntityIds = null;
+
+    public function __construct(
+        private readonly NetworkExplorerConfig $config,
+        private readonly GraphRevision $revision,
+    ) {}
 
     public function networks(GraphScope $scope): array
     {
@@ -78,10 +85,13 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             return null;
         }
 
+        $nodes = $this->nodes($networkId, $scope);
+        $nodeIds = array_map(static fn (ReferralNode $node): string => $node->id, $nodes);
+
         return new ReferralNetwork(
             summary: $this->mapSummary(Row::toArray($row)),
-            nodes: $this->nodes($networkId, $scope),
-            edges: $this->edges($networkId, $scope),
+            nodes: $nodes,
+            edges: $this->edgesFor($networkId, $scope, $nodeIds),
         );
     }
 
@@ -93,122 +103,59 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             return [];
         }
 
-        $rows = DB::table($table)->where('network_id', $networkId)->get();
-
         $rootId = $this->rootIdFor($networkId);
 
-        /** @var array<string, int> $depths */
-        $depths = [];
-
-        /** @var array<string, int> $direct */
-        $direct = [];
-
-        /** @var array<string, int> $downstream */
-        $downstream = [];
-
-        /** @var array<string, true> $users */
-        $users = [];
-
-        /** @var array<string, true> $selfReferral */
-        $selfReferral = [];
-
-        foreach ($rows as $row) {
-            $data = Row::toArray($row);
-
-            $ancestor = Row::string($data, 'ancestor_id');
-            $descendant = Row::string($data, 'descendant_id');
-            $depth = Row::int($data, 'depth');
-
-            if ($ancestor === '' || $descendant === '') {
-                continue;
-            }
-
-            $users[$ancestor] = true;
-            $users[$descendant] = true;
-
-            if ($depth > 0 && $ancestor === $descendant) {
-                $selfReferral[$ancestor] = true;
-
-                continue;
-            }
-
-            if ($rootId !== '') {
-                if ($ancestor === $rootId) {
-                    $depths[$descendant] = $depth;
-                }
-            } elseif ($depth > 0) {
-                $existing = $depths[$descendant] ?? null;
-                $depths[$descendant] = $existing === null ? $depth : min($existing, $depth);
-            }
-
-            if ($depth === 1) {
-                $direct[$ancestor] = ($direct[$ancestor] ?? 0) + 1;
-            }
-
-            if ($depth >= 1) {
-                $downstream[$ancestor] = ($downstream[$ancestor] ?? 0) + 1;
-            }
+        if ($rootId === '') {
+            return $this->nodesWithoutRoot($networkId, $scope);
         }
 
-        $search = $scope->search;
-        $sharedEntityAttributes = $this->sharedEntityAttributes();
-
-        $nodes = [];
-
-        foreach (array_keys($users) as $id) {
-            if ($search !== null && $search !== '' && ! str_contains($id, $search)) {
-                continue;
-            }
-
-            $nodes[] = new ReferralNode(
-                id: $id,
-                depth: $id === $rootId ? null : ($depths[$id] ?? null),
-                directReferrals: $direct[$id] ?? 0,
-                downstreamReach: $downstream[$id] ?? 0,
-                onSharedEntity: isset($sharedEntityAttributes[$id]),
-                selfReferral: isset($selfReferral[$id]),
-            );
-        }
-
-        usort($nodes, static function (ReferralNode $a, ReferralNode $b): int {
-            $depthComparison = ($a->depth ?? -1) <=> ($b->depth ?? -1);
-
-            return $depthComparison !== 0 ? $depthComparison : strcmp($a->id, $b->id);
-        });
-
-        return array_slice($nodes, max(0, $scope->offset), max(1, $scope->limit));
-    }
-
-    public function edges(string $networkId, GraphScope $scope): array
-    {
-        $table = $this->config->tables()->referralClosure;
-
-        if (! Schema::hasTable($table)) {
-            return [];
-        }
-
-        $rows = DB::table($table)
+        $query = DB::table($table)
+            ->select('descendant_id', 'depth')
             ->where('network_id', $networkId)
-            ->where('depth', 1)
-            ->whereColumn('ancestor_id', '!=', 'descendant_id')
-            ->orderBy('ancestor_id')
+            ->where('ancestor_id', $rootId);
+
+        if ($scope->search !== null && $scope->search !== '') {
+            $query->where('descendant_id', 'like', '%'.$scope->search.'%');
+        }
+
+        $rows = $query
+            ->orderBy('depth')
             ->orderBy('descendant_id')
             ->offset(max(0, $scope->offset))
             ->limit(max(1, $scope->limit))
             ->get();
 
-        $edges = [];
+        /** @var list<string> $ids */
+        $ids = [];
+
+        /** @var array<string, int> $depths */
+        $depths = [];
 
         foreach ($rows as $row) {
             $data = Row::toArray($row);
+            $id = Row::string($data, 'descendant_id');
 
-            $edges[] = new ReferralEdge(
-                referrerId: Row::string($data, 'ancestor_id'),
-                inviteeId: Row::string($data, 'descendant_id'),
-            );
+            if ($id === '' || isset($depths[$id])) {
+                continue;
+            }
+
+            $depths[$id] = Row::int($data, 'depth');
+            $ids[] = $id;
         }
 
-        return $edges;
+        if (($scope->search === null || $scope->search === '') && $scope->offset === 0) {
+            if (! in_array($rootId, $ids, true)) {
+                array_unshift($ids, $rootId);
+                $depths[$rootId] = 0;
+            }
+        }
+
+        return $this->buildNodes($networkId, $rootId, $ids, $depths);
+    }
+
+    public function edges(string $networkId, GraphScope $scope): array
+    {
+        return $this->edgesFor($networkId, $scope);
     }
 
     public function leaderboards(int $limit): array
@@ -223,12 +170,12 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
     {
         $tables = $this->config->tables();
 
-        $parts = [
-            $this->tableRevision($tables->referralStats),
-            $this->tableRevision($tables->referralClosure),
-        ];
-
-        return md5(implode('|', $parts));
+        return $this->revision->forTables(
+            $tables->referralStats,
+            $tables->referralClosure,
+            $tables->entityLinks,
+            $tables->entityAttributeLinks,
+        );
     }
 
     /**
@@ -271,6 +218,9 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             ->whereColumn('ancestor_id', '!=', 'descendant_id')
             ->selectRaw('COUNT(*) as aggregate')
             ->groupBy('ancestor_id')
+            ->orderByDesc('aggregate')
+            ->orderBy('ancestor_id')
+            ->limit(max(1, $limit))
             ->get();
 
         $entries = [];
@@ -289,37 +239,89 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             ];
         }
 
-        usort($entries, static function (array $a, array $b): int {
-            $countComparison = $b['count'] <=> $a['count'];
-
-            return $countComparison !== 0 ? $countComparison : strcmp($a['id'], $b['id']);
-        });
-
-        return array_slice($entries, 0, max(1, $limit));
+        return $entries;
     }
 
     /**
-     * Referral user ids that appear on an entity which shares attributes with
-     * another entity. Referral users and entity attributes share the same id
-     * space in the read model.
+     * Referral user ids (from the requested network) that appear on an entity
+     * which shares attributes with another entity.
      *
+     * The linked-entity attribute index is built once per request and then
+     * intersected with the requested nodes, so callers only receive flags for
+     * the network they are loading.
+     *
+     * @param  list<string>  $candidateIds
      * @return array<string, true>
      */
-    private function sharedEntityAttributes(): array
+    private function sharedEntityAttributes(array $candidateIds): array
     {
-        if ($this->sharedEntityAttributes !== null) {
-            return $this->sharedEntityAttributes;
+        if ($candidateIds === []) {
+            return [];
         }
 
         $tables = $this->config->tables();
+        $entityIds = $this->linkedEntityIds();
 
-        if (! Schema::hasTable($tables->entityLinks) || ! Schema::hasTable($tables->entityClusterMembers)) {
-            return $this->sharedEntityAttributes = [];
+        if (Schema::hasTable($tables->entityAttributeLinks) && $entityIds !== []) {
+            $flags = [];
+
+            foreach (array_chunk(array_keys($entityIds), 400) as $entityChunk) {
+                foreach (array_chunk($candidateIds, 400) as $attributeChunk) {
+                    $rows = DB::table($tables->entityAttributeLinks)
+                        ->select('attribute_id')
+                        ->whereIn('entity_id', $entityChunk)
+                        ->whereIn('attribute_id', $attributeChunk)
+                        ->distinct()
+                        ->get();
+
+                    foreach ($rows as $row) {
+                        $attribute = Row::string(Row::toArray($row), 'attribute_id');
+
+                        if ($attribute !== '') {
+                            $flags[$attribute] = true;
+                        }
+                    }
+                }
+            }
+
+            return $flags;
+        }
+
+        if ($this->sharedAttributeIndex === null) {
+            $this->sharedAttributeIndex = $this->loadSharedAttributeIndex();
+        }
+
+        $flags = [];
+
+        foreach ($candidateIds as $id) {
+            if (isset($this->sharedAttributeIndex[$id])) {
+                $flags[$id] = true;
+            }
+        }
+
+        return $flags;
+    }
+
+    /**
+     * Entity ids that participate in a shared-attribute link.
+     *
+     * @return array<string, true>
+     */
+    private function linkedEntityIds(): array
+    {
+        if ($this->linkedEntityIds !== null) {
+            return $this->linkedEntityIds;
+        }
+
+        $table = $this->config->tables()->entityLinks;
+
+        if (! Schema::hasTable($table)) {
+            return $this->linkedEntityIds = [];
         }
 
         $entityIds = [];
 
-        foreach (DB::table($tables->entityLinks)->select('entity_a', 'entity_b')->get() as $row) {
+        foreach (DB::table($table)->select('entity_a', 'entity_b')->get() as $row) {
             $data = Row::toArray($row);
             $entityA = Row::string($data, 'entity_a');
             $entityB = Row::string($data, 'entity_b');
@@ -333,8 +335,24 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             }
         }
 
+        return $this->linkedEntityIds = $entityIds;
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function loadSharedAttributeIndex(): array
+    {
+        $tables = $this->config->tables();
+
+        if (! Schema::hasTable($tables->entityLinks) || ! Schema::hasTable($tables->entityClusterMembers)) {
+            return [];
+        }
+
+        $entityIds = $this->linkedEntityIds();
+
         if ($entityIds === []) {
-            return $this->sharedEntityAttributes = [];
+            return [];
         }
 
         $attributes = [];
@@ -350,7 +368,181 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
             }
         }
 
-        return $this->sharedEntityAttributes = $attributes;
+        return $attributes;
+    }
+
+    /**
+     * Fallback for networks without a recorded root: list distinct nodes with
+     * unknown depth and apply the same node limit in SQL.
+     *
+     * @return list<ReferralNode>
+     */
+    private function nodesWithoutRoot(string $networkId, GraphScope $scope): array
+    {
+        $table = $this->config->tables()->referralClosure;
+
+        $query = DB::table($table)
+            ->select('descendant_id')
+            ->distinct()
+            ->where('network_id', $networkId);
+
+        if ($scope->search !== null && $scope->search !== '') {
+            $query->where('descendant_id', 'like', '%'.$scope->search.'%');
+        }
+
+        $rows = $query
+            ->orderBy('descendant_id')
+            ->offset(max(0, $scope->offset))
+            ->limit(max(1, $scope->limit))
+            ->get();
+
+        $ids = [];
+        $depths = [];
+
+        foreach ($rows as $row) {
+            $id = Row::string(Row::toArray($row), 'descendant_id');
+
+            if ($id !== '') {
+                $ids[] = $id;
+                $depths[$id] = 0;
+            }
+        }
+
+        return $this->buildNodes($networkId, '', $ids, $depths);
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @param  array<string, int>  $depths
+     * @return list<ReferralNode>
+     */
+    private function buildNodes(string $networkId, string $rootId, array $ids, array $depths): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $stats = $this->nodeStats($networkId, $ids);
+        $sharedEntityAttributes = $this->sharedEntityAttributes($ids);
+
+        $nodes = [];
+
+        foreach ($ids as $id) {
+            $nodes[] = new ReferralNode(
+                id: $id,
+                depth: $id === $rootId ? null : ($depths[$id] ?? null),
+                directReferrals: $stats['direct'][$id] ?? 0,
+                downstreamReach: $stats['downstream'][$id] ?? 0,
+                onSharedEntity: isset($sharedEntityAttributes[$id]),
+                selfReferral: isset($stats['self'][$id]),
+            );
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return array{direct: array<string, int>, downstream: array<string, int>, self: array<string, true>}
+     */
+    private function nodeStats(string $networkId, array $ids): array
+    {
+        $table = $this->config->tables()->referralClosure;
+
+        $direct = [];
+        $downstream = [];
+        $self = [];
+
+        if ($ids === []) {
+            return ['direct' => $direct, 'downstream' => $downstream, 'self' => $self];
+        }
+
+        foreach (array_chunk($ids, 400) as $idChunk) {
+            $rows = DB::table($table)
+                ->select('ancestor_id')
+                ->selectRaw('SUM(CASE WHEN depth = 1 THEN 1 ELSE 0 END) as direct_count')
+                ->selectRaw('SUM(CASE WHEN depth >= 1 THEN 1 ELSE 0 END) as downstream_count')
+                ->where('network_id', $networkId)
+                ->whereIn('ancestor_id', $idChunk)
+                ->whereColumn('ancestor_id', '!=', 'descendant_id')
+                ->groupBy('ancestor_id')
+                ->get();
+
+            foreach ($rows as $row) {
+                $data = Row::toArray($row);
+                $id = Row::string($data, 'ancestor_id');
+
+                if ($id === '') {
+                    continue;
+                }
+
+                $direct[$id] = Row::int($data, 'direct_count');
+                $downstream[$id] = Row::int($data, 'downstream_count');
+            }
+
+            $selfRows = DB::table($table)
+                ->select('ancestor_id')
+                ->where('network_id', $networkId)
+                ->whereIn('ancestor_id', $idChunk)
+                ->whereColumn('ancestor_id', 'descendant_id')
+                ->where('depth', '>', 0)
+                ->distinct()
+                ->get();
+
+            foreach ($selfRows as $row) {
+                $id = Row::string(Row::toArray($row), 'ancestor_id');
+
+                if ($id !== '') {
+                    $self[$id] = true;
+                }
+            }
+        }
+
+        return ['direct' => $direct, 'downstream' => $downstream, 'self' => $self];
+    }
+
+    /**
+     * @param  list<string>|null  $allowedIds
+     * @return list<ReferralEdge>
+     */
+    private function edgesFor(string $networkId, GraphScope $scope, ?array $allowedIds = null): array
+    {
+        $table = $this->config->tables()->referralClosure;
+
+        if (! Schema::hasTable($table) || $allowedIds === []) {
+            return [];
+        }
+
+        $query = DB::table($table)
+            ->where('network_id', $networkId)
+            ->where('depth', 1)
+            ->whereColumn('ancestor_id', '!=', 'descendant_id');
+
+        if ($allowedIds !== null) {
+            $query
+                ->whereIn('ancestor_id', $allowedIds)
+                ->whereIn('descendant_id', $allowedIds);
+        }
+
+        $rows = $query
+            ->orderBy('ancestor_id')
+            ->orderBy('descendant_id')
+            ->offset(max(0, $scope->offset))
+            ->limit(max(1, $scope->limit))
+            ->get();
+
+        $edges = [];
+
+        foreach ($rows as $row) {
+            $data = Row::toArray($row);
+
+            $edges[] = new ReferralEdge(
+                referrerId: Row::string($data, 'ancestor_id'),
+                inviteeId: Row::string($data, 'descendant_id'),
+            );
+        }
+
+        return $edges;
     }
 
     private function rootIdFor(string $networkId): string
@@ -368,16 +560,5 @@ final class ReadModelReferralGraphSource implements ReferralGraphSource
         }
 
         return Row::string(Row::toArray($row), 'root_id');
-    }
-
-    private function tableRevision(string $table): string
-    {
-        if (! Schema::hasTable($table)) {
-            return 'missing';
-        }
-
-        $max = DB::table($table)->max('updated_at');
-
-        return is_scalar($max) ? (string) $max : 'null';
     }
 }

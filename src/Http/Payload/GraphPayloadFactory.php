@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Http\Payload;
 
+use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
@@ -53,14 +55,10 @@ final class GraphPayloadFactory
         $entityTotal = 0;
         $attributeTotal = 0;
 
-        foreach ($this->entities->clusters($scope) as $summary) {
-            $cluster = $this->entities->cluster($summary->id, $scope);
-
-            if ($cluster instanceof EntityCluster) {
-                $clusters[] = $this->entityCluster($cluster, $redact);
-                $entityTotal += $cluster->entityCount;
-                $attributeTotal += $cluster->attributeCount;
-            }
+        foreach ($this->entities->clusters($scope) as $cluster) {
+            $clusters[] = $this->entityClusterSummary($cluster, $redact);
+            $entityTotal += $cluster->entityCount;
+            $attributeTotal += $cluster->attributeCount;
         }
 
         $networks = [];
@@ -90,6 +88,23 @@ final class GraphPayloadFactory
                     'users' => $userTotal,
                 ],
             ],
+        ];
+
+        return $this->payload($data);
+    }
+
+    public function cluster(string $clusterId, bool $redact): ?GraphPayload
+    {
+        $cluster = $this->entities->cluster($clusterId, $this->scope());
+
+        if (! $cluster instanceof EntityCluster) {
+            return null;
+        }
+
+        $data = [
+            'mode' => $redact ? 'client' : 'admin',
+            'redact_identifiers' => $redact,
+            'cluster' => $this->entityCluster($cluster, $redact),
         ];
 
         return $this->payload($data);
@@ -189,6 +204,28 @@ final class GraphPayloadFactory
     /**
      * @return array<string, mixed>
      */
+    private function entityClusterSummary(EntityCluster $cluster, bool $redact): array
+    {
+        $data = [
+            'id' => $redact ? $this->codec->handle($cluster->id) : $cluster->id,
+            'rank' => $cluster->rank,
+            'entity_count' => $cluster->entityCount,
+            'attribute_count' => $cluster->attributeCount,
+            'shared_attribute_count' => $cluster->sharedAttributeCount,
+            'duplicate_name_count' => $cluster->duplicateNameCount,
+            'severity' => $cluster->severity,
+        ];
+
+        if ($cluster->center instanceof Coordinates) {
+            $data['center'] = [$cluster->center->x, $cluster->center->y, $cluster->center->z];
+        }
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function entityCluster(EntityCluster $cluster, bool $redact): array
     {
         $indexes = [];
@@ -213,7 +250,7 @@ final class GraphPayloadFactory
         }
 
         $data = [
-            'id' => $this->redactId($cluster->id, $redact),
+            'id' => $redact ? $this->codec->handle($cluster->id) : $cluster->id,
             'rank' => $cluster->rank,
             'entity_count' => $cluster->entityCount,
             'attribute_count' => $cluster->attributeCount,
@@ -386,7 +423,14 @@ final class GraphPayloadFactory
 
     private function scope(): GraphScope
     {
-        return new GraphScope(limit: $this->config->maxNodesPerView());
+        $tenant = Filament::getTenant();
+        $tenantKey = $tenant instanceof Model ? $tenant->getKey() : null;
+        $tenantId = is_int($tenantKey) || is_string($tenantKey) ? (string) $tenantKey : null;
+
+        return new GraphScope(
+            tenantId: $tenantId,
+            limit: $this->config->maxNodesPerView(),
+        );
     }
 
     private function redactId(string $id, bool $redact): string

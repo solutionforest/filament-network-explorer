@@ -33,6 +33,7 @@ function normalise(configuration = {}) {
         endpoints: {
             overview: configuration.endpoints?.overview ?? null,
             network: configuration.endpoints?.network ?? null,
+            cluster: configuration.endpoints?.cluster ?? null,
             entityAttributes: configuration.endpoints?.entity_attributes ?? null,
             search: configuration.endpoints?.search ?? null,
         },
@@ -79,6 +80,10 @@ export default function mount({ host, props }) {
     let renderer = null
     let currentScene = null
     let overview = null
+    let entityClusters = []
+    const clusterDetails = new Map()
+    let clusterCursor = 0
+    const CLUSTER_BATCH = 24
     let themeObserver = null
     let mediaQuery = null
     let reducedMotion = prefersReducedMotion()
@@ -100,6 +105,11 @@ export default function mount({ host, props }) {
     resetButton.type = 'button'
     resetButton.hidden = true
     toolbar.append(resetButton)
+
+    const loadMoreButton = el('button', 'network-explorer__button', 'Load more rings')
+    loadMoreButton.type = 'button'
+    loadMoreButton.hidden = true
+    toolbar.append(loadMoreButton)
 
     let searchBar = null
 
@@ -401,11 +411,22 @@ export default function mount({ host, props }) {
                 ['attributes', totals.attributes ?? 0],
             ])
 
-            const scene = buildEntityScene(overview.entity_map, configuration.thresholds)
+            entityClusters = Array.isArray(overview.entity_map?.clusters) ? overview.entity_map.clusters : []
+            clusterDetails.clear()
+            clusterCursor = 0
+            loadMoreButton.hidden = true
             stage.hidden = false
-            ensureRenderer(scene)
-            status.textContent = scene.nodes.length === 0 ? 'No entity clusters have been imported yet.' : ''
-            status.hidden = scene.nodes.length !== 0
+            rebuildEntityScene()
+
+            if (entityClusters.length === 0) {
+                status.textContent = 'No entity clusters have been imported yet.'
+                status.hidden = false
+                return
+            }
+
+            status.textContent = 'Loading rings…'
+            status.hidden = false
+            void loadClusterBatch()
 
             return
         }
@@ -424,6 +445,67 @@ export default function mount({ host, props }) {
         backButton.hidden = true
         resetButton.hidden = true
         status.hidden = true
+    }
+
+    function rebuildEntityScene() {
+        const clusters = entityClusters.map((cluster) => {
+            const detail = clusterDetails.get(cluster.id)
+
+            return detail
+                ? { ...cluster, entities: Array.isArray(detail.entities) ? detail.entities : [], edges: Array.isArray(detail.edges) ? detail.edges : [] }
+                : { ...cluster, entities: [], edges: [] }
+        })
+
+        const scene = buildEntityScene({ clusters }, configuration.thresholds)
+        ensureRenderer(scene)
+
+        const loaded = clusterDetails.size
+        status.textContent = loaded < entityClusters.length
+            ? `Loaded ${loaded} of ${entityClusters.length} rings…`
+            : ''
+        status.hidden = loaded >= entityClusters.length && scene.nodes.length !== 0
+        loadMoreButton.hidden = clusterCursor >= entityClusters.length
+    }
+
+    async function loadClusterBatch() {
+        if (destroyed || configuration.kind !== 'entity-map') {
+            return
+        }
+
+        const batch = entityClusters.slice(clusterCursor, clusterCursor + CLUSTER_BATCH)
+        clusterCursor += batch.length
+
+        if (batch.length === 0) {
+            loadMoreButton.hidden = true
+            return
+        }
+
+        loadMoreButton.hidden = true
+
+        await Promise.all(batch.map(async (cluster) => {
+            const url = replaceToken(configuration.endpoints.cluster, '__CLUSTER__', cluster.id)
+
+            if (!url) {
+                return
+            }
+
+            try {
+                const payload = await fetchJson(url)
+                const detail = payload.cluster
+
+                if (!destroyed && detail && typeof detail === 'object') {
+                    clusterDetails.set(cluster.id, detail)
+                }
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error('Network explorer cluster failed:', error)
+                }
+            }
+        }))
+
+        if (!destroyed) {
+            rebuildEntityScene()
+        }
     }
 
     async function loadOverview() {
@@ -512,6 +594,9 @@ export default function mount({ host, props }) {
     }
 
     backButton.addEventListener('click', goBack)
+    loadMoreButton.addEventListener('click', () => {
+        void loadClusterBatch()
+    })
     resetButton.addEventListener('click', resetView)
 
     const observerCallback = () => {

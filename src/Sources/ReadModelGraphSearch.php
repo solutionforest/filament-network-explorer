@@ -11,6 +11,7 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -19,7 +20,10 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
  */
 final class ReadModelGraphSearch implements GraphSearch
 {
-    public function __construct(private readonly NetworkExplorerConfig $config) {}
+    public function __construct(
+        private readonly NetworkExplorerConfig $config,
+        private readonly GraphRevision $revision,
+    ) {}
 
     public function search(string $query, int $limit, bool $includeSensitive = true): array
     {
@@ -114,13 +118,11 @@ final class ReadModelGraphSearch implements GraphSearch
     {
         $tables = $this->config->tables();
 
-        $parts = [
-            $this->tableRevision($tables->entityClusterMembers),
-            $this->tableRevision($tables->referralStats),
-            $this->tableRevision($tables->referralClosure),
-        ];
-
-        return md5(implode('|', $parts));
+        return $this->revision->forTables(
+            $tables->entityClusterMembers,
+            $tables->referralStats,
+            $tables->referralClosure,
+        );
     }
 
     /**
@@ -237,13 +239,15 @@ final class ReadModelGraphSearch implements GraphSearch
             return [];
         }
 
+        $needle = strtolower(trim($like, '%'));
+
         $rows = DB::table($table)
-            ->select('ancestor_id', 'network_id')
+            ->select('ancestor_id', 'descendant_id', 'network_id')
             ->where(function (Builder $query) use ($like): void {
                 $query->where('ancestor_id', 'like', $like)
                     ->orWhere('descendant_id', 'like', $like);
             })
-            ->orderBy('ancestor_id')
+            ->orderBy('descendant_id')
             ->limit($limit)
             ->get();
 
@@ -252,7 +256,10 @@ final class ReadModelGraphSearch implements GraphSearch
 
         foreach ($rows as $row) {
             $data = Row::toArray($row);
-            $id = Row::string($data, 'ancestor_id');
+            $ancestor = Row::string($data, 'ancestor_id');
+            $descendant = Row::string($data, 'descendant_id');
+            $matchesDescendant = $needle !== '' && str_contains(strtolower($descendant), $needle);
+            $id = $matchesDescendant ? $descendant : $ancestor;
 
             if ($id === '' || isset($seen[$id])) {
                 continue;
@@ -284,16 +291,5 @@ final class ReadModelGraphSearch implements GraphSearch
         }
 
         return new Coordinates($x, $y, $z);
-    }
-
-    private function tableRevision(string $table): string
-    {
-        if (! Schema::hasTable($table)) {
-            return 'missing';
-        }
-
-        $max = DB::table($table)->max('updated_at');
-
-        return is_scalar($max) ? (string) $max : 'null';
     }
 }

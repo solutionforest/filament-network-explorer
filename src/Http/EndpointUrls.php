@@ -12,7 +12,7 @@ use Filament\Panel;
 final class EndpointUrls
 {
     /**
-     * @return array{overview: string, network: string, entity_attributes: string, search: string}
+     * @return array{overview: string, cluster: string, network: string, entity_attributes: string, search: string}
      */
     public function forPanel(Panel $panel): array
     {
@@ -20,6 +20,7 @@ final class EndpointUrls
 
         return [
             'overview' => route($prefix.'overview'),
+            'cluster' => route($prefix.'clusters.show', ['cluster' => '__CLUSTER__']),
             'network' => route($prefix.'networks.show', ['network' => '__NETWORK__']),
             'entity_attributes' => route($prefix.'entities.attributes', ['entity' => '__ENTITY__']),
             'search' => route($prefix.'search'),

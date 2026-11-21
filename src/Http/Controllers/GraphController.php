@@ -7,6 +7,7 @@ namespace SolutionForest\FilamentNetworkExplorer\Http\Controllers;
 use Closure;
 use Filament\Facades\Filament;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
@@ -31,6 +32,35 @@ final class GraphController
         $this->authorizeRequest();
 
         $payload = $this->resolve('overview', fn (): GraphPayload => $this->payloads->overview($this->redact()));
+
+        if (! $payload instanceof GraphPayload) {
+            abort(404);
+        }
+
+        return $this->respond($request, $payload);
+    }
+
+    public function cluster(Request $request, string $cluster): Response
+    {
+        $this->authorizeRequest();
+
+        $redact = $this->redact();
+        $clusterId = $cluster;
+
+        if ($redact) {
+            $resolved = $this->codec->resolve($cluster);
+
+            if ($resolved === null) {
+                abort(404);
+            }
+
+            $clusterId = $resolved;
+        }
+
+        $payload = $this->resolve(
+            'cluster:'.$clusterId,
+            fn (): ?GraphPayload => $this->payloads->cluster($clusterId, $redact),
+        );
 
         if (! $payload instanceof GraphPayload) {
             abort(404);
@@ -108,8 +138,9 @@ final class GraphController
      */
     private function resolve(string $key, Closure $build): ?GraphPayload
     {
+        $panel = $this->panel();
         $plugin = $this->plugin();
-        $cacheKey = ($plugin->isClientView() ? 'client' : 'admin').':'.$key.':'.$this->payloads->revision();
+        $cacheKey = $this->panelCacheKey($panel).':'.($plugin->isClientView() ? 'client' : 'admin').':'.$key.':'.$this->payloads->revision();
 
         $cached = $this->cache->get($cacheKey);
 
@@ -163,7 +194,16 @@ final class GraphController
         return $this->plugin()->shouldRedactIdentifiers();
     }
 
-    private function plugin(): NetworkExplorerPlugin
+    private function panelCacheKey(Panel $panel): string
+    {
+        $tenant = $panel->hasTenancy() ? Filament::getTenant() : null;
+        $tenantId = $tenant instanceof Model ? $tenant->getKey() : null;
+        $tenantKey = is_int($tenantId) || is_string($tenantId) ? (string) $tenantId : 'none';
+
+        return $panel->getId().':'.$tenantKey;
+    }
+
+    private function panel(): Panel
     {
         $panel = Filament::getCurrentPanel();
 
@@ -171,7 +211,12 @@ final class GraphController
             abort(404);
         }
 
-        $plugin = $panel->getPlugin(NetworkExplorerPlugin::ID);
+        return $panel;
+    }
+
+    private function plugin(): NetworkExplorerPlugin
+    {
+        $plugin = $this->panel()->getPlugin(NetworkExplorerPlugin::ID);
 
         if (! $plugin instanceof NetworkExplorerPlugin) {
             abort(404);

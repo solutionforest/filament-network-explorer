@@ -42,6 +42,7 @@ return [
         'entity_clusters' => 'entity_clusters',
         'entity_cluster_members' => 'entity_cluster_members',
         'entity_links' => 'entity_links',
+        'entity_attribute_links' => 'entity_attribute_links',
         'referral_closure' => 'referral_closure',
         'referral_stats' => 'referral_stats',
     ],
@@ -80,12 +81,14 @@ return [
     |--------------------------------------------------------------------------
     |
     | Payloads are cached by dataset revision. `store` may be null to use the
-    | application's default cache store. `ttl` is expressed in seconds.
+    | application's default cache store. `ttl` is the payload TTL and
+    | `revision_ttl` is how long COUNT/MAX revision markers are cached.
     |
     */
     'cache' => [
         'store' => null,
         'ttl' => 300,
+        'revision_ttl' => 60,
         'prefix' => 'network-explorer',
     ],
 

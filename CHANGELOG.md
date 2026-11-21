@@ -2,6 +2,28 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.5.0 - 2026-11-21
+
+### Changed
+
+- Cache keys are scoped by panel id and Filament tenant id; `GraphScope` carries
+  the tenant id for tenant-aware source implementations. Built-in read-model
+  sources document that they need a tenant column/filter for real isolation.
+- `overview` now returns cluster summaries only. New `clusters/{cluster}`
+  endpoint; the entity map loads rings in batches with a "Load more rings"
+  action instead of embedding the full dataset.
+- Referral node paging happens in SQL; leaderboards use SQL ordering/limit;
+  network edges are filtered to the loaded node set so truncation stays
+  connected.
+- `GraphRevision` caches COUNT/MAX revisions per table set with a bump hook for
+  writers, `updated_at` is indexed, and revisions no longer scan every table on
+  every request.
+- Added the indexed `entity_attribute_links` read-model table; shared-entity
+  flags are resolved only for the requested network's nodes.
+- User search reports the matching descendant instead of its ancestor.
+- Documented the substring-LIKE search limitation and the recommended search
+  index path.
+
 ## 0.4.1 - 2026-11-21
 
 ### Fixed

@@ -29,6 +29,7 @@ return new class extends Migration
             $blueprint->string('severity', 16)->default('low')->index();
             $blueprint->timestamp('computed_at')->nullable();
             $blueprint->timestamps();
+            $blueprint->index('updated_at');
         });
     }
 

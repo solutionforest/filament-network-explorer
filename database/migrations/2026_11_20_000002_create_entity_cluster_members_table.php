@@ -32,6 +32,7 @@ return new class extends Migration
             $blueprint->float('y')->nullable();
             $blueprint->float('z')->nullable();
             $blueprint->timestamps();
+            $blueprint->index('updated_at');
 
             $blueprint->unique(['cluster_id', 'entity_id']);
             $blueprint->foreign('cluster_id')
