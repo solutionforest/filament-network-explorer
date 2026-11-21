@@ -3,6 +3,7 @@ laravel-skeleton: 'vendor/orchestra/testbench-core/laravel'
 
 providers:
   - SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider
+  - Workbench\App\Providers\GraphRegistrationProvider
   - Workbench\App\Providers\AdminPanelProvider
   - Workbench\App\Providers\ClientPanelProvider
 

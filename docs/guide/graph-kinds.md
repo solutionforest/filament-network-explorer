@@ -65,6 +65,30 @@ watermark is the model's `updated_at` (and numeric key when available); a model
 without either rebuilds fully every time. Deletes are not visible through
 either signal, so run `--full` after deleting rows.
 
+## Directed graphs
+
+```php
+NetworkGraph::directed('follows')
+    ->pivot('follows', from: 'follower_id', to: 'followee_id')
+    ->occurredKey('created_at');
+```
+
+`network-graph:rebuild follows` streams the pivot in chunks and writes:
+
+- `network_graph_edges`: one row per edge, with a `mutual` flag and the edge
+  time;
+- `network_graph_directed_nodes`: in-degree, out-degree, mutual count and the
+  community id per person;
+- `network_graph_communities`: one row per connected community (the connected
+  components of the undirected projection);
+- `network_graph_insights` (key `follows`): most followed, fastest growing,
+  spam-like accounts and complete mutual rings.
+
+A directed source implements `Contracts\FollowGraphSource`, which adds
+`communities()`, `ego()` and `insights()`. The ego endpoint expands one level at
+a time, keeps at most `follow.ego.fanout` neighbours per node and caps the whole
+payload with `max_nodes_per_view`. Never send the whole directed graph.
+
 ## Add a source
 
 1. Implement `Contracts\GraphSource`.

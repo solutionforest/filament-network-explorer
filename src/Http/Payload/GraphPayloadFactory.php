@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Http\Payload;
 
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphInsightSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
+use SolutionForest\FilamentNetworkExplorer\Data\EgoNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
+use SolutionForest\FilamentNetworkExplorer\Data\FollowCommunity;
+use SolutionForest\FilamentNetworkExplorer\Data\FollowInsights;
+use SolutionForest\FilamentNetworkExplorer\Data\FollowNode;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
@@ -19,6 +24,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
+use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
  * Builds the JSON read models served to the browser.
@@ -35,6 +41,7 @@ final class GraphPayloadFactory
         private readonly GraphManager $graphs,
         private readonly GraphSearch $search,
         private readonly ClientIdCodec $codec,
+        private readonly NetworkExplorerConfig $config,
     ) {}
 
     public function revision(): string
@@ -42,6 +49,7 @@ final class GraphPayloadFactory
         return md5(implode('|', [
             $this->entities->revision(),
             $this->referrals()->revision(),
+            $this->followRevision(),
             $this->search->revision(),
         ]));
     }
@@ -185,6 +193,84 @@ final class GraphPayloadFactory
             'redact_identifiers' => $redact,
             'query' => $query,
             'results' => $items,
+        ];
+
+        return $this->payload($data);
+    }
+
+    public function followOverview(GraphScope $scope, bool $redact): GraphPayload
+    {
+        $source = $this->follow();
+        $communities = [];
+        $memberTotal = 0;
+
+        foreach ($source->communities($scope) as $community) {
+            $communities[] = $this->followCommunity($community, $redact);
+            $memberTotal += $community->size;
+        }
+
+        $insights = $source->insights();
+
+        $data = [
+            'mode' => $redact ? 'client' : 'admin',
+            'redact_identifiers' => $redact,
+            'follow' => [
+                'communities' => $communities,
+                'insights' => $this->followInsights($insights, $redact),
+                'totals' => [
+                    'communities' => $insights->totalCommunities > 0 ? $insights->totalCommunities : count($communities),
+                    'people' => $insights->totalNodes > 0 ? $insights->totalNodes : $memberTotal,
+                    'follows' => $insights->totalEdges,
+                    'mutual_follows' => $insights->mutualEdges,
+                    'mutual_rate' => $insights->mutualRate(),
+                ],
+            ],
+        ];
+
+        return $this->payload($data);
+    }
+
+    public function followEgo(string $person, int $hops, GraphScope $scope, bool $redact): ?GraphPayload
+    {
+        $ego = $this->follow()->ego($person, $hops, $scope);
+
+        if (! $ego instanceof EgoNetwork) {
+            return null;
+        }
+
+        $indexes = [];
+        $nodes = [];
+
+        foreach ($ego->nodes as $index => $node) {
+            $indexes[$node->id] = $index;
+            $nodes[] = $this->followNode($node, $redact);
+        }
+
+        $edges = [];
+
+        foreach ($ego->edges as $edge) {
+            $from = $indexes[$edge->fromId] ?? null;
+            $to = $indexes[$edge->toId] ?? null;
+
+            if ($from === null || $to === null) {
+                continue;
+            }
+
+            $edges[] = [$from, $to, $edge->mutual ? 1 : 0];
+        }
+
+        $data = [
+            'mode' => $redact ? 'client' : 'admin',
+            'redact_identifiers' => $redact,
+            'ego' => [
+                'root' => $this->followId($ego->rootId, $redact),
+                'hops' => $ego->hops,
+                'nodes' => $nodes,
+                'edges' => $edges,
+                'truncated' => $ego->truncated,
+                'omitted_nodes' => $ego->omittedNodes,
+                'omitted_edges' => $ego->omittedEdges,
+            ],
         ];
 
         return $this->payload($data);
@@ -431,6 +517,161 @@ final class GraphPayloadFactory
         }
 
         return $redacted;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function followCommunity(FollowCommunity $community, bool $redact): array
+    {
+        $members = [];
+
+        foreach ($community->members as $member) {
+            $members[] = $this->followNode($member, $redact);
+        }
+
+        return [
+            'id' => $this->followDisplayId($community->id, $redact),
+            'size' => $community->size,
+            'edges' => $community->edgeCount,
+            'mutual' => $community->mutualEdgeCount,
+            'density' => $community->density(),
+            'members' => $members,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function followNode(FollowNode $node, bool $redact): array
+    {
+        $data = [
+            'id' => $this->followId($node->id, $redact),
+        ];
+
+        if ($node->hop !== null) {
+            $data['hop'] = $node->hop;
+        }
+
+        if ($node->inDegree > 0) {
+            $data['in'] = $node->inDegree;
+        }
+
+        if ($node->outDegree > 0) {
+            $data['out'] = $node->outDegree;
+        }
+
+        if ($node->mutualCount > 0) {
+            $data['mut'] = $node->mutualCount;
+        }
+
+        if ($node->communityId !== null) {
+            $data['comm'] = $this->followDisplayId($node->communityId, $redact);
+        }
+
+        if ($node->moreIn > 0) {
+            $data['more_in'] = $node->moreIn;
+        }
+
+        if ($node->moreOut > 0) {
+            $data['more_out'] = $node->moreOut;
+        }
+
+        $data['fb'] = $node->followBackRate();
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function followInsights(FollowInsights $insights, bool $redact): array
+    {
+        $mostFollowed = [];
+
+        foreach ($insights->mostFollowed as $entry) {
+            $mostFollowed[] = [
+                'id' => $this->followId($entry['id'], $redact),
+                'count' => $entry['count'],
+            ];
+        }
+
+        $fastestGrowing = [];
+
+        foreach ($insights->fastestGrowing as $entry) {
+            $fastestGrowing[] = [
+                'id' => $this->followId($entry['id'], $redact),
+                'gained' => $entry['gained'],
+            ];
+        }
+
+        $spamLike = [];
+
+        foreach ($insights->spamLike as $entry) {
+            $spamLike[] = [
+                'id' => $this->followId($entry['id'], $redact),
+                'following' => $entry['following'],
+                'mutual' => $entry['mutual'],
+                'non_mutual' => $entry['non_mutual'],
+                'follow_back_rate' => $entry['follow_back_rate'],
+            ];
+        }
+
+        $rings = [];
+
+        foreach ($insights->followRings as $ring) {
+            $members = [];
+
+            foreach ($ring['members'] as $member) {
+                $members[] = $this->followId($member, $redact);
+            }
+
+            $rings[] = ['size' => $ring['size'], 'members' => $members];
+        }
+
+        return [
+            'most_followed' => $mostFollowed,
+            'fastest_growing' => $fastestGrowing,
+            'spam_like' => $spamLike,
+            'follow_rings' => $rings,
+            'growth_window_days' => $insights->growthWindowDays,
+            'totals' => [
+                'nodes' => $insights->totalNodes,
+                'edges' => $insights->totalEdges,
+                'mutual_edges' => $insights->mutualEdges,
+                'mutual_rate' => $insights->mutualRate(),
+                'communities' => $insights->totalCommunities,
+            ],
+            'computed_at' => $insights->computedAt,
+        ];
+    }
+
+    /**
+     * A routable identifier: an encrypted handle in client mode.
+     */
+    private function followId(string $id, bool $redact): string
+    {
+        return $redact ? $this->codec->handle($id) : $id;
+    }
+
+    /**
+     * A display-only identifier: a keyed HMAC in client mode.
+     */
+    private function followDisplayId(string $id, bool $redact): string
+    {
+        return $redact ? $this->codec->redact($id) : $id;
+    }
+
+    private function followRevision(): string
+    {
+        $name = $this->config->followGraph();
+
+        return $this->graphs->has($name) ? $this->graphs->revision($name) : 'none';
+    }
+
+    private function follow(): FollowGraphSource
+    {
+        return $this->graphs->followSource();
     }
 
     private function redactId(string $id, bool $redact): string

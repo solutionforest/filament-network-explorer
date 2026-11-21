@@ -8,12 +8,14 @@ use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
+use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
+use SolutionForest\FilamentNetworkExplorer\Sources\DirectedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ModelTreeGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\NullGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSource;
@@ -155,6 +157,16 @@ final class GraphManager
             return $source;
         }
 
+        if ($definition->kindName() === GraphKind::Directed->value
+            && $definition->pivotTable !== null
+            && $definition->pivotFrom !== null
+            && $definition->pivotTo !== null) {
+            $source = $this->container->make(DirectedGraphSource::class, ['graph' => $definition]);
+            $this->sources[$graph] = $source;
+
+            return $source;
+        }
+
         if ($definition->stringOption('read_model') !== null) {
             return $this->container->make(ReadModelGraphSource::class);
         }
@@ -205,6 +217,28 @@ final class GraphManager
         }
 
         return $this->container->make(ReferralGraphSource::class);
+    }
+
+    /**
+     * The directed source used by the following explorer.
+     *
+     * When the configured follow graph resolves to a source that implements
+     * `FollowGraphSource` it is used; otherwise the null source answers with
+     * an empty dataset.
+     */
+    public function followSource(): FollowGraphSource
+    {
+        $name = $this->container->make(NetworkExplorerConfig::class)->followGraph();
+
+        if ($this->has($name)) {
+            $source = $this->source($name);
+
+            if ($source instanceof FollowGraphSource) {
+                return $source;
+            }
+        }
+
+        return $this->container->make(FollowGraphSource::class);
     }
 
     /**

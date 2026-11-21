@@ -20,6 +20,16 @@ pair weights are computed by a rebuild and stored in a read model.
 - Keep a watermark per graph so an incremental rebuild only recomputes the
   networks touched since the previous run.
 
+## Directed graphs
+
+- Store one row per edge and aggregate in/out/mutual degree in SQL.
+- Find communities with a union-find fed by chunked edge reads. Do not load the
+  edge set into PHP.
+- Compute follow rings on the mutual-only subgraph, which is much smaller.
+- Serve ego networks level by level: two indexed queries per frontier level with
+  a per-node fan-out window, never a full traversal.
+- Always cap the ego payload and report what was omitted.
+
 ## Aggregate in SQL
 
 - Use `GROUP BY ... ORDER BY ... LIMIT` for leaderboards.

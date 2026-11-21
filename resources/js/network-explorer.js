@@ -6,14 +6,17 @@
 // it to the WebGL renderer or the 2D canvas fallback.
 
 import { createCanvas2DRenderer } from './lib/fallback-2d.js'
-import { buildEntityScene, buildReferralScene } from './lib/graph-data.js'
+import { buildEntityScene, buildFollowScene, buildReferralScene } from './lib/graph-data.js'
 import { formatCount } from './lib/layout.js'
 import {
     createDetailPanel,
+    createPersonOpener,
     createSearchBar,
     createTooltip,
     el,
     injectStyles,
+    renderFollowCommunities,
+    renderFollowInsights,
     renderInsights,
     renderNetworkCards,
 } from './lib/ui.js'
@@ -23,7 +26,9 @@ function normalise(configuration = {}) {
     const thresholds = configuration.thresholds ?? {}
 
     return {
-        kind: configuration.kind === 'referral-explorer' ? 'referral-explorer' : 'entity-map',
+        kind: configuration.kind === 'referral-explorer'
+            ? 'referral-explorer'
+            : (configuration.kind === 'follow-explorer' ? 'follow-explorer' : 'entity-map'),
         mode: configuration.mode ?? 'admin',
         redactIdentifiers: configuration.redact_identifiers === true,
         thresholds: {
@@ -37,6 +42,8 @@ function normalise(configuration = {}) {
             cluster: configuration.endpoints?.cluster ?? null,
             entityAttributes: configuration.endpoints?.entity_attributes ?? null,
             search: configuration.endpoints?.search ?? null,
+            followOverview: configuration.endpoints?.follow_overview ?? null,
+            followEgo: configuration.endpoints?.follow_ego ?? null,
         },
     }
 }
@@ -121,6 +128,13 @@ export default function mount({ host, props }) {
         })
     }
 
+    if (configuration.kind === 'follow-explorer') {
+        createPersonOpener(toolbar, {
+            placeholder: 'Open a person by id',
+            onSubmit: (person) => openFollowPerson(person),
+        })
+    }
+
     const badges = el('p', 'network-explorer__badges')
     const status = el('p', 'network-explorer__status', 'Loading overview…')
     status.setAttribute('aria-live', 'polite')
@@ -129,10 +143,10 @@ export default function mount({ host, props }) {
     insightsPanel.hidden = true
 
     const cards = el('div', 'network-explorer__cards')
-    cards.hidden = configuration.kind !== 'referral-explorer'
+    cards.hidden = configuration.kind === 'entity-map'
 
     const stage = el('div', 'network-explorer__stage')
-    stage.hidden = configuration.kind === 'referral-explorer'
+    stage.hidden = configuration.kind !== 'entity-map'
 
     const tooltip = createTooltip(stage)
     const detail = createDetailPanel(stage)
@@ -162,12 +176,19 @@ export default function mount({ host, props }) {
                     legendSwatch('warning', '#f59e0b', `≥ ${warning} attributes`),
                     legendSwatch('normal', '#3b82f6', 'entity'),
                 ]
-                : [
-                    legendSwatch('root', '#a855f7', 'root'),
-                    legendSwatch('self', '#ef4444', 'self-referral'),
-                    legendSwatch('entity', '#3b82f6', 'on shared entity'),
-                    legendSwatch('other', '#94a3b8', 'user'),
-                ]),
+                : (configuration.kind === 'follow-explorer'
+                    ? [
+                        legendSwatch('root', '#a855f7', 'ego root'),
+                        legendSwatch('mutual', '#22c55e', 'mutual follow'),
+                        legendSwatch('outward', '#ef4444', 'follows many, no follow-back'),
+                        legendSwatch('other', '#3b82f6', 'person'),
+                    ]
+                    : [
+                        legendSwatch('root', '#a855f7', 'root'),
+                        legendSwatch('self', '#ef4444', 'self-referral'),
+                        legendSwatch('entity', '#3b82f6', 'on shared entity'),
+                        legendSwatch('other', '#94a3b8', 'user'),
+                    ])),
         )
     }
 
@@ -253,6 +274,22 @@ export default function mount({ host, props }) {
         }
 
         const meta = node.meta ?? {}
+
+        if (configuration.kind === 'follow-explorer') {
+            const lines = [
+                `Hop ${meta.hop ?? 0} · ${formatCount(meta.inDegree ?? 0)} followers · ${formatCount(meta.outDegree ?? 0)} following`,
+                `${formatCount(meta.mutualCount ?? 0)} mutual · ${((meta.followBackRate ?? 0) * 100).toFixed(0)}% follow back`,
+            ]
+
+            if ((meta.moreIn ?? 0) > 0 || (meta.moreOut ?? 0) > 0) {
+                lines.push(`+${formatCount(meta.moreIn ?? 0)} more followers · +${formatCount(meta.moreOut ?? 0)} more following`)
+            }
+
+            tooltip.show(node.id, lines, event.clientX, event.clientY)
+
+            return
+        }
+
         const lines = [
             meta.depth === null || meta.depth === undefined ? 'Root user' : `Depth ${meta.depth}`,
             `${formatCount(meta.direct ?? 0)} direct · ${formatCount(meta.downstream ?? 0)} downstream`,
@@ -272,6 +309,16 @@ export default function mount({ host, props }) {
     async function handleSelect(node) {
         if (configuration.kind === 'entity-map') {
             await openEntity(node)
+            return
+        }
+
+        if (configuration.kind === 'follow-explorer') {
+            const meta = node.meta ?? {}
+
+            if (meta.id) {
+                await openFollowPerson(meta.id)
+            }
+
             return
         }
 
@@ -405,6 +452,36 @@ export default function mount({ host, props }) {
             return
         }
 
+        if (configuration.kind === 'follow-explorer') {
+            const follow = overview.follow ?? {}
+            const totals = follow.totals ?? {}
+
+            setStats([
+                ['people', totals.people ?? 0],
+                ['communities', totals.communities ?? 0],
+                ['follows', totals.follows ?? 0],
+                ['mutual follows', totals.mutual_follows ?? 0],
+            ])
+
+            renderFollowInsights(insightsPanel, follow.insights, (person) => {
+                void openFollowPerson(person)
+            })
+
+            renderFollowCommunities(cards, follow.communities, (person) => {
+                void openFollowPerson(person)
+            })
+
+            cards.hidden = false
+            stage.hidden = true
+            backButton.hidden = true
+            resetButton.hidden = true
+            loadMoreButton.hidden = true
+            status.hidden = true
+            note.textContent = 'Opening a person shows their bounded k-hop ego network.'
+
+            return
+        }
+
         if (configuration.kind === 'entity-map') {
             insightsPanel.hidden = true
 
@@ -520,7 +597,91 @@ export default function mount({ host, props }) {
         }
     }
 
+    async function openFollowPerson(person) {
+        const url = replaceToken(configuration.endpoints.followEgo, '__PERSON__', person)
+
+        if (!url) {
+            return
+        }
+
+        detail.close()
+        controller?.abort()
+        controller = new AbortController()
+        status.hidden = false
+        status.textContent = `Loading the network around ${person}…`
+
+        try {
+            const payload = await fetchJson(url, controller.signal)
+            const scene = buildFollowScene(payload, configuration.thresholds)
+            const ego = payload.ego ?? {}
+
+            cards.hidden = true
+            insightsPanel.hidden = true
+            stage.hidden = false
+            backButton.hidden = false
+            ensureRenderer(scene)
+
+            setStats([
+                ['people shown', scene.nodes.length],
+                ['follows shown', scene.segments.length],
+                ['hops', ego.hops ?? 1],
+            ])
+
+            const omitted = []
+
+            if ((ego.omitted_nodes ?? 0) > 0) {
+                omitted.push(`+${formatCount(ego.omitted_nodes)} people`)
+            }
+
+            if ((ego.omitted_edges ?? 0) > 0) {
+                omitted.push(`+${formatCount(ego.omitted_edges)} follows`)
+            }
+
+            status.hidden = false
+            status.textContent = omitted.length > 0
+                ? `Sampled view — ${omitted.join(' · ')} not shown.`
+                : ''
+
+            note.textContent = `Ego network of ${ego.root ?? person} · arrows point follower → followee · green edges are mutual follows`
+            resetButton.hidden = false
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return
+            }
+
+            status.hidden = false
+            status.textContent = 'Unable to load that person. Check the id and try again.'
+        }
+    }
+
     async function loadOverview() {
+        if (configuration.kind === 'follow-explorer') {
+            const followUrl = configuration.endpoints.followOverview
+
+            if (!followUrl) {
+                status.textContent = 'No following overview endpoint configured.'
+                return
+            }
+
+            controller?.abort()
+            controller = new AbortController()
+
+            try {
+                overview = await fetchJson(followUrl, controller.signal)
+                status.textContent = ''
+                renderOverview()
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    return
+                }
+
+                status.hidden = false
+                status.textContent = 'Unable to load following insights.'
+            }
+
+            return
+        }
+
         const url = configuration.endpoints.overview
 
         if (!url) {
@@ -587,7 +748,7 @@ export default function mount({ host, props }) {
     }
 
     function goBack() {
-        if (configuration.kind !== 'referral-explorer') {
+        if (configuration.kind !== 'referral-explorer' && configuration.kind !== 'follow-explorer') {
             return
         }
 

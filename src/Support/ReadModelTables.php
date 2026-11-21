@@ -17,5 +17,8 @@ final readonly class ReadModelTables
         public string $graphNetworks = 'network_graph_networks',
         public string $graphMeta = 'network_graph_meta',
         public string $graphInsights = 'network_graph_insights',
+        public string $graphEdges = 'network_graph_edges',
+        public string $graphDirectedNodes = 'network_graph_directed_nodes',
+        public string $graphCommunities = 'network_graph_communities',
     ) {}
 }

@@ -2,6 +2,26 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.7.0 - 2026-11-21
+
+### Added
+
+- Following explorer for `directed` graphs built from a pivot table
+  (`NetworkGraph::directed('follows')->pivot(...)->occurredKey(...)`), as an
+  admin page and a client page.
+- Batch directed read model: one row per edge with a mutual flag, per-person
+  in-degree / out-degree / mutual degree, and connected communities. Stored in
+  `network_graph_edges`, `network_graph_directed_nodes` and
+  `network_graph_communities`.
+- Following insights: most followed, fastest growing, accounts that follow many
+  with few follow-backs, and complete mutual follow rings.
+- Bounded k-hop ego network endpoint with per-node fan-out sampling and explicit
+  "+N more" counts, so a person with a million followers still returns a small
+  payload. Arrows point from follower to followee and mutual edges are
+  highlighted.
+- Workbench follow dataset, new admin and client screenshots, README section and
+  Pest coverage for the following insights and ego bounds.
+
 ## 0.6.0 - 2026-11-21
 
 ### Added

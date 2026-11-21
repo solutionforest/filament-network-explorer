@@ -206,3 +206,59 @@ export function formatCount(value) {
 
     return number.toLocaleString()
 }
+
+/**
+ * Radius of a person node: in-degree grows the dot, out-degree grows it a
+ * little, and the ego root is slightly larger so it reads as the centre.
+ */
+export function followRadius(inDegree, outDegree, isRoot = false) {
+    const followers = Math.max(0, Number(inDegree) || 0)
+    const following = Math.max(0, Number(outDegree) || 0)
+    const radius = 2.4 + Math.sqrt(followers) * 1.15 + Math.sqrt(following) * 0.35 + (isRoot ? 3 : 0)
+
+    return Math.min(radius, 16)
+}
+
+const FOLLOW_COLOURS = {
+    root: '#a855f7',
+    mutual: '#22c55e',
+    outward: '#ef4444',
+    normal: '#3b82f6',
+}
+
+/**
+ * Person colour: purple ego root, green when the person has mutual follows,
+ * red when they follow many accounts that do not follow back, blue otherwise.
+ */
+export function followColor({ isRoot = false, mutualCount = 0, outDegree = 0, inDegree = 0 } = {}) {
+    if (isRoot) {
+        return FOLLOW_COLOURS.root
+    }
+
+    if (mutualCount > 0) {
+        return FOLLOW_COLOURS.mutual
+    }
+
+    if (outDegree >= 3 && inDegree === 0) {
+        return FOLLOW_COLOURS.outward
+    }
+
+    return FOLLOW_COLOURS.normal
+}
+
+/**
+ * Position on the ring for a given hop distance from the ego root. Hop 0 is
+ * the centre; each further hop is a wider ring in the x/z plane.
+ */
+export function egoRingPoint(index, count, hop, spacing = 34) {
+    const total = Math.max(1, Math.floor(Number(count) || 1))
+    const i = clamp(Math.floor(Number(index) || 0), 0, total - 1)
+    const distance = Math.max(0, Number(hop) || 0) * Math.max(1, Number(spacing) || 1)
+    const angle = i * GOLDEN_ANGLE
+
+    return {
+        x: Math.cos(angle) * distance,
+        y: 0,
+        z: Math.sin(angle) * distance,
+    }
+}

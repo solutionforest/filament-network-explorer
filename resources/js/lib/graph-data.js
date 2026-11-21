@@ -6,7 +6,10 @@ import {
     entityColor,
     entityRadius,
     edgeColor,
+    egoRingPoint,
     fibonacciSpherePoint,
+    followColor,
+    followRadius,
     layerSpread,
     layerY,
     phyllotaxisPoint,
@@ -267,5 +270,118 @@ export function buildReferralScene(payload, thresholds = {}) {
         rings: [],
         summary,
         bounds: boundsOf(points),
+    }
+}
+
+/**
+ * Builds the following explorer scene from an ego-network payload
+ * (`{ root, hops, nodes, edges }`).
+ *
+ * Nodes are placed on concentric rings by hop distance. Every edge gets an
+ * arrow (follower -> followee); mutual edges are highlighted in green.
+ */
+export function buildFollowScene(payload, thresholds = {}) {
+    const ego = payload?.ego ?? payload ?? {}
+    const rawNodes = Array.isArray(ego.nodes) ? ego.nodes : []
+    const rawEdges = Array.isArray(ego.edges) ? ego.edges : []
+    const rootId = String(ego.root ?? rawNodes[0]?.id ?? '')
+    const hops = Math.max(1, toNumber(ego.hops, 1))
+    const spacing = Math.max(28, 120 / hops)
+
+    const byHop = new Map()
+
+    rawNodes.forEach((node, index) => {
+        const hop = node?.hop === null || node?.hop === undefined ? 0 : toNumber(node.hop)
+        const key = Math.max(0, Math.min(hops, hop))
+
+        if (!byHop.has(key)) {
+            byHop.set(key, [])
+        }
+
+        byHop.get(key).push(index)
+    })
+
+    const nodes = []
+    const seenByHop = new Map()
+
+    for (const node of rawNodes) {
+        const id = String(node?.id ?? '')
+        const hop = node?.hop === null || node?.hop === undefined ? 0 : toNumber(node.hop)
+        const layerKey = Math.max(0, Math.min(hops, hop))
+        const layer = byHop.get(layerKey) ?? []
+        const layerIndex = seenByHop.get(layerKey) ?? 0
+        const point = egoRingPoint(layerIndex, layer.length, hop, spacing)
+
+        seenByHop.set(layerKey, layerIndex + 1)
+        const inDegree = toNumber(node?.in)
+        const outDegree = toNumber(node?.out)
+        const mutualCount = toNumber(node?.mut)
+        const isRoot = id === rootId
+
+        nodes.push({
+            id,
+            x: point.x,
+            y: point.y,
+            z: point.z,
+            radius: followRadius(inDegree, outDegree, isRoot),
+            color: followColor({ isRoot, mutualCount, outDegree, inDegree }),
+            hop,
+            isRoot,
+            label: id,
+            meta: {
+                id,
+                hop,
+                inDegree,
+                outDegree,
+                mutualCount,
+                followBackRate: toNumber(node?.fb),
+                moreIn: toNumber(node?.more_in),
+                moreOut: toNumber(node?.more_out),
+                communityId: String(node?.comm ?? ''),
+            },
+        })
+    }
+
+    const indexById = new Map(nodes.map((node, index) => [node.id, index]))
+    const segments = []
+    const arrows = []
+
+    for (const edge of rawEdges) {
+        if (!Array.isArray(edge) || edge.length < 2) {
+            continue
+        }
+
+        const from = nodes[toNumber(edge[0])]
+        const to = nodes[toNumber(edge[1])]
+
+        if (!from || !to) {
+            continue
+        }
+
+        const mutual = toNumber(edge[2]) === 1
+        const color = mutual ? '#22c55e' : '#7c8ba1'
+        const segment = {
+            ax: from.x, ay: from.y, az: from.z,
+            bx: to.x, by: to.y, bz: to.z,
+            color,
+        }
+
+        segments.push(segment)
+        arrows.push({ ...segment })
+    }
+
+    return {
+        kind: 'follow',
+        nodes,
+        segments,
+        arrows,
+        rings: [],
+        indexById,
+        rootId,
+        hops,
+        truncated: ego.truncated === true,
+        omittedNodes: toNumber(ego.omitted_nodes),
+        omittedEdges: toNumber(ego.omitted_edges),
+        bounds: boundsOf(nodes.map((node) => [node.x, node.y, node.z])),
     }
 }

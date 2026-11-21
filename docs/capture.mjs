@@ -134,6 +134,18 @@ try {
     await orbit(-220)
     await screenshot('referral-graph-admin.png')
 
+    // Following explorer: community insights, then a bounded ego network.
+    await page.goto(`${baseUrl}/admin/following-network-explorer`)
+    await page.waitForLoadState('networkidle')
+    await page.waitForSelector('.network-explorer__insights .network-explorer__insight-link', { timeout: 30_000 })
+    await page.waitForTimeout(1200)
+    await screenshot('follow-overview-admin.png')
+    await page.locator('.network-explorer__insights .network-explorer__insight-link').first().click()
+    await page.waitForSelector('.network-explorer__canvas', { timeout: 30_000 })
+    await page.waitForTimeout(2800)
+    await orbit(180)
+    await screenshot('follow-ego-admin.png')
+
     // Client panel: same views, identifiers hidden.
     await page.goto(`${baseUrl}/client/entity-relationship-map`)
     await settle()
@@ -143,6 +155,12 @@ try {
     await settleCards()
     await openReferralGraph()
     await screenshot('referral-graph-client.png')
+
+    await page.goto(`${baseUrl}/client/following-network-explorer`)
+    await page.waitForLoadState('networkidle')
+    await page.waitForSelector('.network-explorer__insights', { timeout: 30_000 })
+    await page.waitForTimeout(1200)
+    await screenshot('follow-overview-client.png')
 
     const fallbacks = await page.locator('.network-explorer__canvas--2d').count()
     console.log(`2D fallback canvases on the last page: ${fallbacks}`)

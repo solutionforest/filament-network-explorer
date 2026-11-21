@@ -27,6 +27,7 @@ return [
     'views' => [
         'entity_map' => true,
         'referral_explorer' => true,
+        'follow_explorer' => false,
     ],
 
     /*
@@ -59,6 +60,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Following explorer graph
+    |--------------------------------------------------------------------------
+    |
+    | The `directed` graph the following explorer reads. Register a directed
+    | graph with `NetworkGraph::directed(...)->pivot(...)` under this name and
+    | add it to a panel's graph list to show the page:
+    |
+    |   NetworkExplorerPlugin::make()->graphs(['follows'])
+    |
+    */
+    'follow_graph' => 'follows',
+
+    /*
+    |--------------------------------------------------------------------------
     | Read model tables
     |--------------------------------------------------------------------------
     |
@@ -77,6 +92,9 @@ return [
         'graph_networks' => 'network_graph_networks',
         'graph_meta' => 'network_graph_meta',
         'graph_insights' => 'network_graph_insights',
+        'graph_edges' => 'network_graph_edges',
+        'graph_directed_nodes' => 'network_graph_directed_nodes',
+        'graph_communities' => 'network_graph_communities',
     ],
 
     /*
@@ -114,6 +132,34 @@ return [
         'top' => 10,
         'burst_window_hours' => 24,
         'burst_min_signups' => 3,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Following insights
+    |--------------------------------------------------------------------------
+    |
+    | A directed graph stores one row per edge. The ego network opens with
+    | `ego.hops` levels and keeps at most `ego.fanout` followers and followees
+    | per node; the overall payload is still capped by `max_nodes_per_view`.
+    | `insights.growth_window_days` is the window for "fastest growing". An
+    | account is "spam-like" when it follows at least `spam_min_following`
+    | accounts and fewer than `spam_max_follow_back_rate` of them follow back.
+    | A follow ring is a complete mutual group of 3 to `max_ring_size` members.
+    |
+    */
+    'follow' => [
+        'ego' => [
+            'hops' => 2,
+            'fanout' => 50,
+        ],
+        'insights' => [
+            'growth_window_days' => 7,
+            'spam_min_following' => 20,
+            'spam_max_follow_back_rate' => 0.1,
+            'max_ring_size' => 8,
+        ],
+        'community_members' => 6,
     ],
 
     /*

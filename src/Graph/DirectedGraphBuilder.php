@@ -61,4 +61,17 @@ final class DirectedGraphBuilder
         /** @var class-string<Model> $model */
         return $this->apply($this->definition()->with(model: $model));
     }
+
+    /**
+     * The pivot column holding the edge time, used by "fastest growing".
+     * Defaults to `created_at` when the pivot table has that column.
+     */
+    public function occurredKey(string $key): static
+    {
+        if (trim($key) === '') {
+            throw new InvalidArgumentException('Directed graph occurred key must not be empty.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['occurred_key' => $key]));
+    }
 }
