@@ -59,7 +59,7 @@ flowchart LR
     Contracts --> ReferralSource[ReferralGraphSource]
     Contracts --> GraphCache[(GraphCache<br/>revision + ETag)]
 
-    EntitySource --> EntityTables[(entity_clusters<br/>entity_cluster_members<br/>entity_links)]
+    EntitySource --> EntityTables[(entity_clusters<br/>entity_cluster_members<br/>entity_links<br/>entity_attribute_links)]
     ReferralSource --> ReferralTables[(referral_closure<br/>referral_stats)]
 
     Aggregate[Queued aggregation<br/>from host schema] --> EntityTables
@@ -95,7 +95,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     Host[(Host fraud schema)] --> Jobs[Events / queued jobs]
-    Jobs --> Clusters[(entity_clusters<br/>entity_cluster_members<br/>entity_links)]
+    Jobs --> Clusters[(entity_clusters<br/>entity_cluster_members<br/>entity_links<br/>entity_attribute_links)]
     Jobs --> Referrals[(referral_closure<br/>referral_stats)]
     Clusters --> EntitySource[ReadModelEntityGraphSource]
     Referrals --> ReferralSource[ReadModelReferralGraphSource]
@@ -162,7 +162,8 @@ Each panel gets its own authenticated endpoints under
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `overview` | Entity clusters (entities + shared-attribute edges) and referral network summaries + leaderboards. |
+| GET | `overview` | Entity cluster summaries and referral network summaries + leaderboards. |
+| GET | `clusters/{cluster}` | One entity cluster with its entities and shared-attribute edges (loaded on demand). |
 | GET | `networks/{network}` | One referral network with nodes, depths, reach metrics, and directional edges. |
 | GET | `entities/{entity}/attributes` | Entity detail plus the attribute list for the ring detail panel. |
 | GET | `search?q=` | Server-side entity, network, and user search. |
@@ -204,6 +205,7 @@ the frontend needs:
     ],
     'endpoints' => [
         'overview' => '.../network-explorer/overview',
+        'cluster' => '.../network-explorer/clusters/__CLUSTER__',
         'network' => '.../network-explorer/networks/__NETWORK__',
         'entity_attributes' => '.../network-explorer/entities/__ENTITY__/attributes',
         'search' => '.../network-explorer/search',
@@ -225,9 +227,10 @@ is no build step for consumers — the bundled module is committed to
 
 ### Entity relationship map
 
-- Rings of entities: ring centres sit on a golden-angle (phyllotaxis) spiral and
-  each ring's entities are distributed on a Fibonacci sphere, both computed in
-  the browser from the overview payload.
+- Rings of entities: ring centres sit on a golden-angle (phyllotaxis) spiral.
+  The overview supplies the ring summaries; the browser loads cluster details in
+  batches through `clusters/{cluster}`, then distributes each ring's entities on
+  a Fibonacci sphere.
 - Shared-attribute edges are drawn between entities; edge weight is encoded as a
   blue → red blend (merged lines share one material, so weight is baked into
   colour rather than per-edge opacity).
@@ -357,8 +360,9 @@ administrative ones. Those pages refuse to render unless the current panel has
 the plugin in client mode. Display identifiers are keyed HMAC tokens, entity
 links use encrypted handles that the controller resolves back to the raw id, and
 fingerprints/attributes/leaderboards are redacted. Client search only matches
-display-safe fields. Tenant scoping is the next fix-up round; the current client
-mode is a redacted read-only view, not a tenant boundary.
+display-safe fields. Cache keys are panel- and tenant-scoped, and `GraphScope`
+carries the Filament tenant id when the panel has tenancy; the bundled read model
+has no tenant column, so a tenant-aware source should filter on that value.
 
 ## Fluent configuration
 
@@ -414,6 +418,9 @@ refreshed by queued jobs or events rather than computed per request:
 - `entity_clusters`
 - `entity_cluster_members`
 - `entity_links`
+- `entity_attribute_links` (indexed entity → attribute lookup used by
+  shared-entity flags; populate it from the same attribute source as
+  `entity_cluster_members.attributes` — the demo importer does)
 - `referral_closure`
 - `referral_stats`
 
@@ -423,8 +430,25 @@ schema.
 Per-node referral flags are derived from the read model: a closure row with
 `depth > 0` and `ancestor_id === descendant_id` marks a self-referral, and a
 referral user whose id appears in the `attributes` of an entity that has a
-`entity_links` row is marked as on a shared entity. Self-referral rows are
-excluded from graph edges and leaderboards.
+`entity_links` row is marked as on a shared entity via the indexed
+`entity_attribute_links` lookup. Self-referral rows are excluded from graph edges
+and leaderboards.
+
+### Performance notes
+
+- `overview` returns cluster summaries; the entity map loads cluster details in
+  batches through `clusters/{cluster}` (24 at a time, with a "Load more rings"
+  action), so the overview no longer embeds every entity and edge.
+- Referral node limits are applied in SQL, leaderboards use
+  `ORDER BY COUNT(*) DESC LIMIT n`, and network edges are filtered to the loaded
+  node set so truncated graphs stay connected.
+- `GraphRevision` caches a COUNT/MAX revision per table set (with a bump hook used
+  by the demo importer), and `updated_at` is indexed. Cache keys are scoped by
+  panel and tenant.
+- Search still uses substring `LIKE` (including the JSON attributes column in
+  admin mode), so it cannot use a b-tree index. For large datasets, point the
+  `GraphSearch` contract at a dedicated search index; client search deliberately
+  restricts itself to display-safe model/OS fields.
 
 ## Demo data and the demo test case
 

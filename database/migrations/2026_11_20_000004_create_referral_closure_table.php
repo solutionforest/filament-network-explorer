@@ -26,6 +26,7 @@ return new class extends Migration
             $blueprint->string('descendant_id', 64)->index();
             $blueprint->unsignedInteger('depth')->default(0);
             $blueprint->timestamps();
+            $blueprint->index('updated_at');
 
             $blueprint->unique(['network_id', 'ancestor_id', 'descendant_id', 'depth']);
         });

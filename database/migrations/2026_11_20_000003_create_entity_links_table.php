@@ -26,6 +26,7 @@ return new class extends Migration
             $blueprint->string('entity_b', 64)->index();
             $blueprint->unsignedInteger('weight')->default(0);
             $blueprint->timestamps();
+            $blueprint->index('updated_at');
 
             $blueprint->unique(['cluster_id', 'entity_a', 'entity_b']);
             $blueprint->foreign('cluster_id')

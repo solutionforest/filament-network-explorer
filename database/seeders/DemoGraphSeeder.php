@@ -7,6 +7,7 @@ namespace SolutionForest\FilamentNetworkExplorer\Database\Seeders;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
@@ -24,13 +25,24 @@ final class DemoGraphSeeder
         $tables = $this->config->tables();
 
         DB::transaction(function () use ($tables): void {
-            $this->seedEntityCluster($tables->entityClusters, $tables->entityClusterMembers, $tables->entityLinks);
+            $this->seedEntityCluster(
+                $tables->entityClusters,
+                $tables->entityClusterMembers,
+                $tables->entityLinks,
+                $tables->entityAttributeLinks,
+            );
             $this->seedReferralNetwork($tables->referralStats, $tables->referralClosure);
         });
+
+        app(GraphRevision::class)->bump();
     }
 
-    private function seedEntityCluster(string $clusters, string $members, string $links): void
-    {
+    private function seedEntityCluster(
+        string $clusters,
+        string $members,
+        string $links,
+        string $attributeLinks,
+    ): void {
         $now = now();
 
         DB::table($members)->where('cluster_id', 'demo-cluster-1')->delete();
@@ -88,6 +100,29 @@ final class DemoGraphSeeder
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+
+        if (! Schema::hasTable($attributeLinks)) {
+            return;
+        }
+
+        DB::table($attributeLinks)
+            ->whereIn('entity_id', ['demo-entity-a', 'demo-entity-b'])
+            ->delete();
+
+        $linksToAttributes = [
+            ['entity_id' => 'demo-entity-a', 'attribute_id' => 'demo-user-1'],
+            ['entity_id' => 'demo-entity-a', 'attribute_id' => 'demo-user-2'],
+            ['entity_id' => 'demo-entity-b', 'attribute_id' => 'demo-user-2'],
+            ['entity_id' => 'demo-entity-b', 'attribute_id' => 'demo-user-3'],
+        ];
+
+        foreach ($linksToAttributes as $row) {
+            DB::table($attributeLinks)->insert([
+                ...$row,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
     }
 
     private function seedReferralNetwork(string $stats, string $closure): void

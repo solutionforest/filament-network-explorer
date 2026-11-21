@@ -147,3 +147,16 @@ it('only flags referral users whose entity shares attributes with another entity
     expect($nodes->get('demo-user-4')?->onSharedEntity)->toBeFalse()
         ->and($nodes->get('demo-user-3')?->onSharedEntity)->toBeTrue();
 });
+
+it('couples network node and edge truncation to the same subgraph', function (): void {
+    $network = app(ReferralGraphSource::class)->network('demo-network-1', new GraphScope(limit: 2));
+
+    expect($network)->not->toBeNull();
+
+    $nodeIds = collect($network?->nodes)->pluck('id')->all();
+
+    foreach ($network?->edges ?? [] as $edge) {
+        expect($nodeIds)->toContain($edge->referrerId)
+            ->and($nodeIds)->toContain($edge->inviteeId);
+    }
+});

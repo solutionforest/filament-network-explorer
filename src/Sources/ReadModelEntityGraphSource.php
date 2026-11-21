@@ -12,6 +12,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\EntityCluster;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityLink;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -25,7 +26,10 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
  */
 final class ReadModelEntityGraphSource implements EntityGraphSource
 {
-    public function __construct(private readonly NetworkExplorerConfig $config) {}
+    public function __construct(
+        private readonly NetworkExplorerConfig $config,
+        private readonly GraphRevision $revision,
+    ) {}
 
     public function clusters(GraphScope $scope): array
     {
@@ -162,13 +166,11 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
     {
         $tables = $this->config->tables();
 
-        $parts = [
-            $this->tableRevision($tables->entityClusters),
-            $this->tableRevision($tables->entityClusterMembers),
-            $this->tableRevision($tables->entityLinks),
-        ];
-
-        return md5(implode('|', $parts));
+        return $this->revision->forTables(
+            $tables->entityClusters,
+            $tables->entityClusterMembers,
+            $tables->entityLinks,
+        );
     }
 
     /**
@@ -234,16 +236,5 @@ final class ReadModelEntityGraphSource implements EntityGraphSource
         }
 
         return new Coordinates($x, $y, $z);
-    }
-
-    private function tableRevision(string $table): string
-    {
-        if (! Schema::hasTable($table)) {
-            return 'missing';
-        }
-
-        $max = DB::table($table)->max('updated_at');
-
-        return is_scalar($max) ? (string) $max : 'null';
     }
 }

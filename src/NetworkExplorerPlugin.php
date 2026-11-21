@@ -90,6 +90,7 @@ final class NetworkExplorerPlugin implements Plugin
                 ->name('network-explorer.')
                 ->group(static function (): void {
                     Route::get('overview', [GraphController::class, 'overview'])->name('overview');
+                    Route::get('clusters/{cluster}', [GraphController::class, 'cluster'])->name('clusters.show');
                     Route::get('networks/{network}', [GraphController::class, 'network'])->name('networks.show');
                     Route::get('entities/{entity}/attributes', [GraphController::class, 'entityAttributes'])->name('entities.attributes');
                     Route::get('search', [GraphController::class, 'search'])->name('search');

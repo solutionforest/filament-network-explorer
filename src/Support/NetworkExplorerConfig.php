@@ -63,6 +63,11 @@ final readonly class NetworkExplorerConfig
         return $this->toString($this->value('cache.prefix', 'network-explorer'), 'network-explorer');
     }
 
+    public function revisionTtl(): int
+    {
+        return $this->toInt($this->value('cache.revision_ttl', 60), 60);
+    }
+
     public function authorizationAbility(): ?string
     {
         $ability = $this->value('authorization.ability', null);
@@ -95,6 +100,7 @@ final readonly class NetworkExplorerConfig
             entityClusters: $this->tableName($tables, 'entity_clusters', $defaults->entityClusters),
             entityClusterMembers: $this->tableName($tables, 'entity_cluster_members', $defaults->entityClusterMembers),
             entityLinks: $this->tableName($tables, 'entity_links', $defaults->entityLinks),
+            entityAttributeLinks: $this->tableName($tables, 'entity_attribute_links', $defaults->entityAttributeLinks),
             referralClosure: $this->tableName($tables, 'referral_closure', $defaults->referralClosure),
             referralStats: $this->tableName($tables, 'referral_stats', $defaults->referralStats),
         );

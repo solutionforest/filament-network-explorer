@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Database\Seeders\DemoGraphSeeder;
 use SolutionForest\FilamentNetworkExplorer\Tests\Fixtures\User;
 use SolutionForest\FilamentNetworkExplorer\Widgets\EntityRelationshipMapWidget;
@@ -28,8 +30,7 @@ it('serves the admin overview payload', function (): void {
         ->assertJsonPath('entity_map.totals.entities', 2)
         ->assertJsonPath('entity_map.totals.attributes', 3)
         ->assertJsonPath('entity_map.clusters.0.id', 'demo-cluster-1')
-        ->assertJsonPath('entity_map.clusters.0.entities.0.fingerprint', 'demo-fingerprint-a')
-        ->assertJsonPath('entity_map.clusters.0.edges.0', [0, 1, 1])
+        ->assertJsonPath('entity_map.clusters.0.entity_count', 2)
         ->assertJsonPath('referral.totals.networks', 1)
         ->assertJsonPath('referral.totals.users', 4)
         ->assertJsonPath('referral.networks.0.id', 'demo-network-1')
@@ -39,6 +40,19 @@ it('serves the admin overview payload', function (): void {
             'entity_map' => ['clusters', 'totals'],
             'referral' => ['networks', 'leaderboards' => ['direct', 'downstream'], 'totals'],
         ]);
+
+    expect($response->json('entity_map.clusters.0'))
+        ->not->toHaveKey('entities')
+        ->not->toHaveKey('edges');
+});
+
+it('serves an entity cluster on demand', function (): void {
+    $response = $this->getJson('/admin/network-explorer/clusters/demo-cluster-1');
+
+    $response->assertOk()
+        ->assertJsonPath('cluster.id', 'demo-cluster-1')
+        ->assertJsonPath('cluster.entities.0.fingerprint', 'demo-fingerprint-a')
+        ->assertJsonPath('cluster.edges.0', [0, 1, 1]);
 });
 
 it('serves a referral network with integer edge indexes', function (): void {
@@ -81,6 +95,11 @@ it('searches server-side', function (): void {
     $this->getJson('/admin/network-explorer/search?q=demo-network')
         ->assertOk()
         ->assertJsonFragment(['type' => 'network', 'id' => 'demo-network-1']);
+
+    $this->getJson('/admin/network-explorer/search?q=demo-user-4')
+        ->assertOk()
+        ->assertJsonPath('results.0.type', 'user')
+        ->assertJsonPath('results.0.id', 'demo-user-4');
 });
 
 it('redacts and handles identifiers on the client panel', function (): void {
@@ -91,15 +110,23 @@ it('redacts and handles identifiers on the client panel', function (): void {
         ->assertJsonPath('redact_identifiers', true);
 
     $cluster = $overview->json('entity_map.clusters.0');
-    $entity = $overview->json('entity_map.clusters.0.entities.0');
 
-    expect($cluster['id'])->toStartWith('redacted-')
-        ->and($entity['id'])->toStartWith('handle-')
-        ->and($entity['id'])->not->toContain('demo-entity-a')
-        ->and($entity)->not->toHaveKey('fingerprint');
+    expect($cluster['id'])->toStartWith('handle-')
+        ->and($cluster['id'])->not->toContain('demo-cluster-1')
+        ->and($cluster)->not->toHaveKey('entities');
 
     expect($overview->json('referral.leaderboards.direct.0.id'))->toStartWith('redacted-')
         ->and($overview->json('referral.leaderboards.downstream.0.id'))->toStartWith('redacted-');
+
+    $clusterPayload = $this->getJson('/client/network-explorer/clusters/'.$cluster['id']);
+
+    $clusterPayload->assertOk();
+
+    $entity = $clusterPayload->json('cluster.entities.0');
+
+    expect($entity['id'])->toStartWith('handle-')
+        ->and($entity['id'])->not->toContain('demo-entity-a')
+        ->and($entity)->not->toHaveKey('fingerprint');
 
     $attributes = $this->getJson('/client/network-explorer/entities/'.$entity['id'].'/attributes');
 
@@ -109,6 +136,7 @@ it('redacts and handles identifiers on the client panel', function (): void {
     expect($attributes->json('entity.id'))->toStartWith('handle-')
         ->and($attributes->json('attributes.0'))->toStartWith('redacted-');
 
+    $this->getJson('/client/network-explorer/clusters/demo-cluster-1')->assertNotFound();
     $this->getJson('/client/network-explorer/entities/demo-entity-a/attributes')->assertNotFound();
 
     $overview->assertJsonPath('referral.networks.0.id', 'demo-network-1');
@@ -188,6 +216,7 @@ it('passes endpoint urls, thresholds and the redaction flag to the renderer', fu
             'warning' => 40,
         ])
         ->and($admin['endpoints']['overview'])->toContain('/admin/network-explorer/overview')
+        ->and($admin['endpoints']['cluster'])->toContain('__CLUSTER__')
         ->and($admin['endpoints']['network'])->toContain('__NETWORK__')
         ->and($admin['endpoints']['entity_attributes'])->toContain('__ENTITY__');
 
@@ -216,4 +245,41 @@ it('renders the explorer pages through the js widget', function (): void {
 
     $client->assertOk();
     expect($client->getContent())->toContain('jsWidgetComponent');
+});
+
+final class RecordingGraphCache implements GraphCache
+{
+    /** @var list<string> */
+    public array $keys = [];
+
+    public function get(string $key): ?GraphPayload
+    {
+        $this->keys[] = $key;
+
+        return null;
+    }
+
+    public function put(string $key, GraphPayload $payload, DateTimeInterface|int|null $ttl = null): void
+    {
+        $this->keys[] = $key;
+    }
+
+    public function forget(string $key): void
+    {
+        $this->keys[] = $key;
+    }
+}
+
+it('keys the payload cache by panel and mode', function (): void {
+    $cache = new RecordingGraphCache;
+    $this->app->instance(GraphCache::class, $cache);
+
+    $this->getJson('/admin/network-explorer/overview')->assertOk();
+    $this->getJson('/client/network-explorer/overview')->assertOk();
+
+    expect($cache->keys)->toContain(
+        ...array_filter($cache->keys, fn (string $key): bool => str_starts_with($key, 'network-explorer:admin:none:admin:overview:')),
+    )->and($cache->keys)->toContain(
+        ...array_filter($cache->keys, fn (string $key): bool => str_starts_with($key, 'network-explorer:client:none:client:overview:')),
+    );
 });

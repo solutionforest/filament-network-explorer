@@ -31,6 +31,7 @@ return new class extends Migration
             $blueprint->unsignedInteger('on_entity_count')->default(0);
             $blueprint->timestamp('computed_at')->nullable();
             $blueprint->timestamps();
+            $blueprint->index('updated_at');
         });
     }
 
