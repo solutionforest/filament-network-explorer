@@ -22,7 +22,10 @@ use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
+use SolutionForest\FilamentNetworkExplorer\Sources\DirectDirectedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\DirectedGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\DirectSharedGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Sources\DirectTreeGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ModelTreeGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\NullGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\PivotSharedGraphSource;
@@ -195,6 +198,16 @@ final class GraphManager
             return $source;
         }
 
+        if ($definition->stringOption('source_mode') === 'direct') {
+            $source = $this->directSource($definition);
+
+            if ($source instanceof GraphSource) {
+                $this->sources[$graph] = $source;
+
+                return $source;
+            }
+        }
+
         if ($definition->kindName() === GraphKind::Tree->value
             && $definition->model !== null
             && $definition->parentKey !== null) {
@@ -229,6 +242,29 @@ final class GraphManager
         }
 
         return new NullGraphSource($this->revisions());
+    }
+
+    /**
+     * The bundled live source for a graph registered with `->direct()`.
+     */
+    private function directSource(GraphDefinition $definition): ?GraphSource
+    {
+        return match ($definition->kindName()) {
+            GraphKind::Tree->value => $definition->model !== null && $definition->parentKey !== null
+                ? $this->container->make(DirectTreeGraphSource::class, ['graph' => $definition])
+                : null,
+            GraphKind::Directed->value => $definition->pivotTable !== null
+                && $definition->pivotFrom !== null
+                && $definition->pivotTo !== null
+                ? $this->container->make(DirectDirectedGraphSource::class, ['graph' => $definition])
+                : null,
+            GraphKind::Shared->value => $definition->pivotTable !== null
+                && $definition->nodeKey !== null
+                && $definition->viaKey !== null
+                ? $this->container->make(DirectSharedGraphSource::class, ['graph' => $definition])
+                : null,
+            default => null,
+        };
     }
 
     /**

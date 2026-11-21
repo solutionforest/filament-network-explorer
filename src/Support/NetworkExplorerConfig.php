@@ -148,6 +148,22 @@ final class NetworkExplorerConfig
         return $this->toInt($this->value('max_nodes_per_view', 5000), 5000);
     }
 
+    /**
+     * The most nodes a direct-mode source reads to compute components live.
+     */
+    public function directMaxNodes(): int
+    {
+        return max(1, $this->toInt($this->value('direct.max_nodes', 20000), 20000));
+    }
+
+    /**
+     * The most edges or pivot rows a direct-mode source reads per request.
+     */
+    public function directMaxEdges(): int
+    {
+        return max(1, $this->toInt($this->value('direct.max_edges', 100000), 100000));
+    }
+
     public function cacheStore(): ?string
     {
         $store = $this->value('cache.store', null);
