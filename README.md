@@ -272,6 +272,8 @@ A quick look is a small summary of one person (or device, or player): their
 key numbers, who they are linked to, and their activity per year. It reads
 only the summary tables, so it is a few small, indexed lookups.
 
+![Quick look dialog with partners and yearly reward redemptions](docs/screenshots/quick-look-dialog-admin.png)
+
 Add it to any Filament table as a row action. The row's key is used as the id:
 
 ```php
@@ -316,6 +318,8 @@ In a client panel the widget passes encrypted handles, and the dialog shows
 tokens instead of ids.
 
 ### Activity insights
+
+![Activity insights page with yearly reward redemptions](docs/screenshots/activity-insights-admin.png)
 
 Register an activity table: who did it (`actor`), to what (`item`), and when.
 Here is reward redemption:
