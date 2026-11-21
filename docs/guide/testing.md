@@ -33,3 +33,21 @@ npm test
 
 All four must pass on Linux. PHPStan paths are `src` and `database`; a new
 source folder must be added to `phpstan.neon.dist` if it lives outside them.
+
+## Manual browser check
+
+Automated tests can't see the 3D picture itself, so before a release, check
+these in a real browser with the demo running:
+
+- [ ] Both pages draw a picture in the admin and client panels.
+- [ ] Drag rotates, scroll and pinch zoom, hover shows a summary, click opens
+      details.
+- [ ] Search finds an item (for example `Pixel`) and opens its details.
+- [ ] Opening a referral network shows arrows from inviter to invitee, and
+      "Back to overview" returns to the list.
+- [ ] The picture resizes with the window and when the sidebar is toggled.
+- [ ] Dark mode switches the picture's colours.
+- [ ] On a narrow screen, details open as a bottom sheet.
+- [ ] With "reduce motion" on, auto-rotate and pulsing stop.
+- [ ] With WebGL turned off, the 2D view appears with a note.
+- [ ] The client panel shows no raw ids.

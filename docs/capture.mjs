@@ -1,7 +1,7 @@
 /**
- * Capture README screenshots and a short walkthrough video from the workbench
- * demo app. Start the demo first (see "Try the demo" in README.md), then run
- * `npm run docs:capture`.
+ * Capture the README screenshots and the captioned user tutorial video from
+ * the workbench demo app. Start the demo first (see "Try the demo" in
+ * README.md), then run `npm run docs:capture`.
  */
 import { chromium } from 'playwright'
 import { spawnSync } from 'node:child_process'
@@ -51,6 +51,37 @@ async function settleCards() {
 async function screenshot(name) {
     await page.screenshot({ path: join(shots, name), fullPage: false })
     console.log(`captured ${name}`)
+}
+
+async function card(title, subtitle) {
+    await page.setContent(`
+        <body style="margin:0;height:100vh;display:grid;place-items:center;background:#0f172a;color:#f8fafc;font-family:Inter,system-ui,sans-serif">
+            <div style="text-align:center;max-width:900px;padding:0 2rem">
+                <div style="font-size:48px;font-weight:700;letter-spacing:-0.02em">${title}</div>
+                <div style="margin-top:1rem;font-size:24px;color:#cbd5e1">${subtitle}</div>
+            </div>
+        </body>`)
+    await page.waitForTimeout(3000)
+}
+
+async function caption(text) {
+    await page.evaluate((value) => {
+        let bar = document.getElementById('tutorial-caption')
+
+        if (!bar) {
+            bar = document.createElement('div')
+            bar.id = 'tutorial-caption'
+            bar.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;max-width:88%;padding:12px 22px;border-radius:12px;background:rgba(15,23,42,.92);color:#f8fafc;font:600 20px/1.35 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3);pointer-events:none;text-align:center'
+            document.body.append(bar)
+        }
+
+        bar.textContent = value
+    }, text)
+    await page.waitForTimeout(2200)
+}
+
+async function hideCaption() {
+    await page.evaluate(() => document.getElementById('tutorial-caption')?.remove())
 }
 
 async function canvasCentre() {
@@ -115,62 +146,82 @@ async function openReferralGraph(index = 0) {
 }
 
 try {
-    // Group map: overview, orbit, zoom, then search opens a detail panel.
+    await card('Filament Network Explorer', 'A 2-minute tour: see how users, devices and players are connected')
+
+    // 1. Relationship map: overview, orbit, zoom, then search opens a detail panel.
     await page.goto(`${baseUrl}/admin/entity-relationship-map`)
     await settle()
-    await page.waitForTimeout(1500)
+    await caption('1 · Relationship map: items that share details. Drag to rotate, scroll to zoom.')
     await zoom(-140)
+    await hideCaption()
     await screenshot('entity-map-admin.png')
+    await caption('1 · Relationship map: items that share details. Drag to rotate, scroll to zoom.')
     await orbit(260)
+    await caption('2 · Search for an item, then click it to see everything it shares.')
     await search('Pixel')
     await openFirstSearchResult()
+    await hideCaption()
     await screenshot('entity-detail-admin.png')
+    await caption('2 · Search for an item, then click it to see everything it shares.')
 
-    // Referral explorer: network cards, then one network as a graph.
+    // 2. Referral explorer: network cards, then one network as a graph.
     await page.goto(`${baseUrl}/admin/referral-network-explorer`)
     await settleCards()
     await screenshot('referral-overview-admin.png')
+    await caption('3 · Referral explorer: pick a network to see who invited whom.')
     await openReferralGraph()
     await orbit(-220)
+    await hideCaption()
     await screenshot('referral-graph-admin.png')
+    await caption('Purple started the tree · red is a self-referral · blue also shares a device.')
 
-    // Following explorer: community insights, then a bounded ego network.
+    // 3. Following explorer: community insights, then a bounded ego network.
     await page.goto(`${baseUrl}/admin/following-network-explorer`)
     await page.waitForLoadState('networkidle')
     await page.waitForSelector('.network-explorer__insights .network-explorer__insight-link', { timeout: 30_000 })
     await page.waitForTimeout(1200)
     await screenshot('follow-overview-admin.png')
+    await caption('4 · Following explorer: insights first, then click a person to open their network.')
     await page.locator('.network-explorer__insights .network-explorer__insight-link').first().click()
     await page.waitForSelector('.network-explorer__canvas', { timeout: 30_000 })
     await page.waitForTimeout(2800)
     await orbit(180)
+    await hideCaption()
     await screenshot('follow-ego-admin.png')
 
-    // Co-play explorer: group summaries, then one group as a graph.
+    // 4. Co-play explorer: group summaries, then one group as a graph.
     await page.goto(`${baseUrl}/admin/shared-network-explorer`)
     await settleCards()
     await screenshot('shared-overview-admin.png')
+    await caption('5 · Co-play explorer: who plays with whom, and how often.')
     await openReferralGraph()
     await orbit(200)
+    await hideCaption()
     await screenshot('shared-group-admin.png')
 
-    // Quick look dialog and yearly activity insights.
+    // 5. Quick look: a dialog with relationships and yearly rewards, then the full view.
     await page.goto(`${baseUrl}/admin/network-quick-look`)
     await page.waitForLoadState('networkidle')
+    await caption('6 · Quick look: click a name for a summary and their rewards per year.')
     await page.locator('.fi-wi-widget', { hasText: 'Co play' }).locator('[wire\\:click^="mountAction"]').first().click()
     await page.waitForSelector('.fi-network-quick-look', { timeout: 30_000 })
     await page.waitForTimeout(800)
+    await hideCaption()
     await screenshot('quick-look-dialog-admin.png')
-
-    await page.goto(`${baseUrl}/admin/network-activity-insights`)
-    await page.waitForLoadState('networkidle')
+    await caption('6 · Quick look: click a name for a summary and their rewards per year.')
     await page.waitForTimeout(1500)
-    await screenshot('activity-insights-admin.png')
+    await caption('7 · "Open full view" jumps to the explorer, focused on that person.')
+    await page.getByRole('link', { name: 'Open full view' }).click()
+    await page.waitForLoadState('networkidle')
+    await page.waitForSelector('.network-explorer__canvas', { timeout: 30_000 })
+    await page.waitForTimeout(2800)
+    await caption('7 · "Open full view" jumps to the explorer, focused on that person.')
 
-    // Client panel: same views, identifiers hidden.
+    // 6. Client panel: same views, identifiers hidden.
     await page.goto(`${baseUrl}/client/entity-relationship-map`)
     await settle()
     await screenshot('entity-map-client.png')
+    await caption('8 · Client panel: the same pictures, with ids and details hidden.')
 
     await page.goto(`${baseUrl}/client/referral-network-explorer`)
     await settleCards()
@@ -187,6 +238,7 @@ try {
     await settleCards()
     await openReferralGraph()
     await screenshot('shared-group-client.png')
+    await caption('8 · Client panel: the same pictures, with ids and details hidden.')
 
     const fallbacks = await page.locator('.network-explorer__canvas--2d').count()
     console.log(`2D fallback canvases on the last page: ${fallbacks}`)
@@ -194,6 +246,8 @@ try {
     if (pageErrors.length > 0) {
         throw new Error(`Frontend errors during capture: ${pageErrors.join(' | ')}`)
     }
+
+    await card('Add it to your panel', 'composer require solutionforest/filament-network-explorer')
 } finally {
     const video = page.video()
     await context.close()
@@ -209,12 +263,12 @@ try {
  * small MP4 (linked) plus a GIF preview (embedded). Both need ffmpeg.
  */
 async function encodeVideo(raw) {
-    const mp4 = join(here, 'network-explorer-walkthrough.mp4')
-    const gif = join(here, 'network-explorer-walkthrough.gif')
+    const mp4 = join(here, 'tutorial.mp4')
+    const gif = join(here, 'tutorial.gif')
     const ffmpeg = (args) => spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', raw, ...args], { stdio: 'inherit' })
 
     if (ffmpeg(['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '28', '-movflags', '+faststart', mp4]).status !== 0) {
-        const fallback = join(here, 'network-explorer-walkthrough.webm')
+        const fallback = join(here, 'tutorial.webm')
         await copyFile(raw, fallback)
         console.log(`ffmpeg unavailable; captured ${fallback} only`)
 
@@ -223,7 +277,7 @@ async function encodeVideo(raw) {
 
     ffmpeg([
         '-vf',
-        'fps=6,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
+        'fps=5,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
         '-loop',
         '0',
         gif,

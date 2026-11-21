@@ -2,6 +2,34 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.9.0 - 2026-11-21
+
+### Removed
+
+- The **Activity insights** page, `ActivityTrendWidget`, the
+  `activityInsights()` plugin option, `NetworkGraph::activityReport()`,
+  `NetworkGraph::hasActivity()` and the activity `quantity()` option. A
+  person's yearly activity stays in the quick look dialog.
+- The PostgreSQL `COPY` and MySQL `LOAD DATA LOCAL INFILE` bulk loaders. The
+  data generator uses multi-row inserts on every engine.
+
+### Changed
+
+- A quick look's yearly activity is one query per person, not one per year.
+- The explorers no longer show the "admin · full identifiers · thresholds"
+  line; client panels show "Client view · identifiers are hidden" instead.
+- Card names stay on one line, the card list has more room, and every explorer
+  says "Back to overview".
+- The README is shorter, with badges and a captioned tutorial video
+  (`docs/tutorial.mp4`). The detailed reference moved to
+  `docs/guide/reference.md`.
+
+### Fixed
+
+- CI failed on PHP 8.3 because the bulk loader used the PHP 8.4-only
+  `Pdo\Pgsql` class. CI now tests PHP 8.3 and 8.4 and checks that the committed
+  bundle is up to date.
+
 ## 0.8.0 - 2026-11-21
 
 ### Added

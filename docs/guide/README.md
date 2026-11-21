@@ -5,6 +5,7 @@ matches your change before opening a pull request.
 
 | Page | Read it when |
 | --- | --- |
+| [Reference](reference.md) | You need the full graph API, your own tables, or the endpoints. |
 | [Architecture](architecture.md) | You add a class or move code between layers. |
 | [Graph kinds](graph-kinds.md) | You add a graph shape or a graph source. |
 | [Naming](naming.md) | You are unsure what to call a class, method or column. |
