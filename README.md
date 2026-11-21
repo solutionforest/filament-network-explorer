@@ -8,6 +8,8 @@
 ![Tests: Pest](https://img.shields.io/badge/tests-Pest-F472B6)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE.md)
 
+![Filament Network Explorer: see how users, devices and players connect in one interactive 3D graph](docs/images/readme-cover.png)
+
 A Filament plugin that shows **how your users, devices and players are
 connected**, as an interactive 3D picture. Use it for fraud checks, abuse
 reviews and community insights.
@@ -224,6 +226,16 @@ CI runs all of these on PHP 8.3 and 8.4, on the self-hosted runners. It also
 checks that the committed JavaScript bundle is up to date. See the
 [contributor guide](docs/guide/README.md) for architecture, naming, testing and
 performance rules.
+
+## Brand assets
+
+The README cover, the GitHub social preview and the Filament plugin icon are
+committed in [`docs/images/`](docs/images/README.md), with their editable SVG
+sources. Regenerate all of them with:
+
+```bash
+npm run docs:images
+```
 
 ## License
 

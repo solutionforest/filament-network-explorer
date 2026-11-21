@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Filament Network Explorer icon">
+        <defs>
+        
+        <radialGradient id="node-purple" cx="35%" cy="28%" r="80%">
+            <stop offset="0%" stop-color="rgb(168, 85, 247)" stop-opacity="0.98"/>
+            <stop offset="45%" stop-color="rgb(168, 85, 247)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="rgb(168, 85, 247)" stop-opacity="0.55"/>
+        </radialGradient>
+        <radialGradient id="glow-purple" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgb(168, 85, 247)" stop-opacity="0.55"/>
+            <stop offset="45%" stop-color="rgb(168, 85, 247)" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="rgb(168, 85, 247)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="node-blue" cx="35%" cy="28%" r="80%">
+            <stop offset="0%" stop-color="rgb(59, 130, 246)" stop-opacity="0.98"/>
+            <stop offset="45%" stop-color="rgb(59, 130, 246)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="rgb(59, 130, 246)" stop-opacity="0.55"/>
+        </radialGradient>
+        <radialGradient id="glow-blue" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgb(59, 130, 246)" stop-opacity="0.55"/>
+            <stop offset="45%" stop-color="rgb(59, 130, 246)" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="rgb(59, 130, 246)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="node-green" cx="35%" cy="28%" r="80%">
+            <stop offset="0%" stop-color="rgb(34, 197, 94)" stop-opacity="0.98"/>
+            <stop offset="45%" stop-color="rgb(34, 197, 94)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="rgb(34, 197, 94)" stop-opacity="0.55"/>
+        </radialGradient>
+        <radialGradient id="glow-green" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgb(34, 197, 94)" stop-opacity="0.55"/>
+            <stop offset="45%" stop-color="rgb(34, 197, 94)" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="rgb(34, 197, 94)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="node-amber" cx="35%" cy="28%" r="80%">
+            <stop offset="0%" stop-color="rgb(245, 158, 11)" stop-opacity="0.98"/>
+            <stop offset="45%" stop-color="rgb(245, 158, 11)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="rgb(245, 158, 11)" stop-opacity="0.55"/>
+        </radialGradient>
+        <radialGradient id="glow-amber" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgb(245, 158, 11)" stop-opacity="0.55"/>
+            <stop offset="45%" stop-color="rgb(245, 158, 11)" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="rgb(245, 158, 11)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="node-red" cx="35%" cy="28%" r="80%">
+            <stop offset="0%" stop-color="rgb(239, 68, 68)" stop-opacity="0.98"/>
+            <stop offset="45%" stop-color="rgb(239, 68, 68)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="rgb(239, 68, 68)" stop-opacity="0.55"/>
+        </radialGradient>
+        <radialGradient id="glow-red" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgb(239, 68, 68)" stop-opacity="0.55"/>
+            <stop offset="45%" stop-color="rgb(239, 68, 68)" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="rgb(239, 68, 68)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="node-slate" cx="35%" cy="28%" r="80%">
+            <stop offset="0%" stop-color="rgb(124, 139, 161)" stop-opacity="0.98"/>
+            <stop offset="45%" stop-color="rgb(124, 139, 161)" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="rgb(124, 139, 161)" stop-opacity="0.55"/>
+        </radialGradient>
+        <radialGradient id="glow-slate" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgb(124, 139, 161)" stop-opacity="0.55"/>
+            <stop offset="45%" stop-color="rgb(124, 139, 161)" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="rgb(124, 139, 161)" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="accent-text" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#60a5fa"/>
+            <stop offset="55%" stop-color="#a855f7"/>
+            <stop offset="100%" stop-color="#e879f9"/>
+        </linearGradient>
+        <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#162136"/>
+            <stop offset="100%" stop-color="#0d1526"/>
+        </linearGradient>
+        <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#15213a"/>
+            <stop offset="55%" stop-color="#0e1729"/>
+            <stop offset="100%" stop-color="#0a1120"/>
+        </linearGradient>
+        <linearGradient id="tile-border" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="rgba(96, 165, 250, 0.85)"/>
+            <stop offset="50%" stop-color="rgba(168, 85, 247, 0.55)"/>
+            <stop offset="100%" stop-color="rgba(96, 165, 250, 0.25)"/>
+        </linearGradient>
+        <radialGradient id="ambient" cx="50%" cy="50%" r="60%">
+            <stop offset="0%" stop-color="#a855f7" stop-opacity="0.28"/>
+            <stop offset="45%" stop-color="#3b82f6" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="soft-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="14"/>
+        </filter>
+        <filter id="card-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#020617" flood-opacity="0.55"/>
+        </filter>
+        <pattern id="dots" width="30" height="30" patternUnits="userSpaceOnUse">
+            <circle cx="1.5" cy="1.5" r="1.1" fill="#94a3b8" fill-opacity="0.13"/>
+        </pattern>
+        
+    </defs>
+        <rect x="18.00" y="18.00" width="988.00" height="988.00" rx="214.00" fill="url(#tile)"/>
+        <rect x="18.00" y="18.00" width="988.00" height="988.00" rx="214.00" fill="none" stroke="url(#tile-border)" stroke-width="9.00"/>
+        <rect x="34.00" y="34.00" width="956.00" height="956.00" rx="198.00" fill="none" stroke="rgba(255, 255, 255, 0.06)" stroke-width="3.00"/>
+        <ellipse cx="512.00" cy="470.00" rx="390.00" ry="330.00" fill="url(#ambient)"/>
+        <ellipse cx="512.00" cy="512.00" rx="320.00" ry="320.00" fill="none" stroke="rgba(96, 165, 250, 0.18)" stroke-width="6.00"/>
+        <ellipse cx="512.00" cy="512.00" rx="430.00" ry="248.00" fill="none" stroke="rgba(168, 85, 247, 0.18)" stroke-width="4.00" transform="rotate(-24 512 512)"/>
+        
+            <line x1="512.00" y1="512.00" x2="344.00" y2="340.00" stroke="rgba(168, 85, 247, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="512.00" y1="512.00" x2="344.00" y2="340.00" stroke="rgba(168, 85, 247, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="344.00" y2="340.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="682.00" y2="318.00" stroke="rgba(168, 85, 247, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="512.00" y1="512.00" x2="682.00" y2="318.00" stroke="rgba(168, 85, 247, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="682.00" y2="318.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="748.00" y2="528.00" stroke="rgba(168, 85, 247, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="512.00" y1="512.00" x2="748.00" y2="528.00" stroke="rgba(168, 85, 247, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="748.00" y2="528.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="634.00" y2="712.00" stroke="rgba(168, 85, 247, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="512.00" y1="512.00" x2="634.00" y2="712.00" stroke="rgba(168, 85, 247, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="634.00" y2="712.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="366.00" y2="700.00" stroke="rgba(168, 85, 247, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="512.00" y1="512.00" x2="366.00" y2="700.00" stroke="rgba(168, 85, 247, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="366.00" y2="700.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="270.00" y2="512.00" stroke="rgba(168, 85, 247, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="512.00" y1="512.00" x2="270.00" y2="512.00" stroke="rgba(168, 85, 247, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="512.00" y1="512.00" x2="270.00" y2="512.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="344.00" y1="340.00" x2="682.00" y2="318.00" stroke="rgba(34, 197, 94, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="344.00" y1="340.00" x2="682.00" y2="318.00" stroke="rgba(34, 197, 94, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="344.00" y1="340.00" x2="682.00" y2="318.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="682.00" y1="318.00" x2="748.00" y2="528.00" stroke="rgba(34, 197, 94, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="682.00" y1="318.00" x2="748.00" y2="528.00" stroke="rgba(34, 197, 94, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="682.00" y1="318.00" x2="748.00" y2="528.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="748.00" y1="528.00" x2="634.00" y2="712.00" stroke="rgba(245, 158, 11, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="748.00" y1="528.00" x2="634.00" y2="712.00" stroke="rgba(245, 158, 11, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="748.00" y1="528.00" x2="634.00" y2="712.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="634.00" y1="712.00" x2="366.00" y2="700.00" stroke="rgba(245, 158, 11, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="634.00" y1="712.00" x2="366.00" y2="700.00" stroke="rgba(245, 158, 11, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="634.00" y1="712.00" x2="366.00" y2="700.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="366.00" y1="700.00" x2="270.00" y2="512.00" stroke="rgba(96, 165, 250, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="366.00" y1="700.00" x2="270.00" y2="512.00" stroke="rgba(96, 165, 250, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="366.00" y1="700.00" x2="270.00" y2="512.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+            <line x1="270.00" y1="512.00" x2="344.00" y2="340.00" stroke="rgba(96, 165, 250, 0.32)" stroke-width="46.00" stroke-linecap="round" filter="url(#soft-glow)"/>
+            <line x1="270.00" y1="512.00" x2="344.00" y2="340.00" stroke="rgba(96, 165, 250, 0.85)" stroke-width="17.00" stroke-linecap="round"/>
+            <line x1="270.00" y1="512.00" x2="344.00" y2="340.00" stroke="rgba(255, 255, 255, 0.35)" stroke-width="5.00" stroke-linecap="round"/>
+        
+        <circle cx="512.00" cy="512.00" r="257.60" fill="url(#glow-purple)"/>
+        <circle cx="512.00" cy="512.00" r="92.00" fill="url(#node-purple)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="482.56" cy="478.88" r="23.00" fill="#ffffff" opacity="0.55"/>
+        <circle cx="344.00" cy="340.00" r="140.00" fill="url(#glow-blue)"/>
+        <circle cx="344.00" cy="340.00" r="50.00" fill="url(#node-blue)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="328.00" cy="322.00" r="12.50" fill="#ffffff" opacity="0.55"/>
+        <circle cx="682.00" cy="318.00" r="128.80" fill="url(#glow-green)"/>
+        <circle cx="682.00" cy="318.00" r="46.00" fill="url(#node-green)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="667.28" cy="301.44" r="11.50" fill="#ffffff" opacity="0.55"/>
+        <circle cx="748.00" cy="528.00" r="151.20" fill="url(#glow-blue)"/>
+        <circle cx="748.00" cy="528.00" r="54.00" fill="url(#node-blue)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="730.72" cy="508.56" r="13.50" fill="#ffffff" opacity="0.55"/>
+        <circle cx="634.00" cy="712.00" r="112.00" fill="url(#glow-amber)"/>
+        <circle cx="634.00" cy="712.00" r="40.00" fill="url(#node-amber)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="621.20" cy="697.60" r="10.00" fill="#ffffff" opacity="0.55"/>
+        <circle cx="366.00" cy="700.00" r="134.40" fill="url(#glow-blue)"/>
+        <circle cx="366.00" cy="700.00" r="48.00" fill="url(#node-blue)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="350.64" cy="682.72" r="12.00" fill="#ffffff" opacity="0.55"/>
+        <circle cx="270.00" cy="512.00" r="123.20" fill="url(#glow-blue)"/>
+        <circle cx="270.00" cy="512.00" r="44.00" fill="url(#node-blue)" stroke="rgba(255, 255, 255, 0.4)" stroke-width="3.00"/>
+        <circle cx="255.92" cy="496.16" r="11.00" fill="#ffffff" opacity="0.55"/>
+    </svg>
