@@ -27,6 +27,8 @@ final class GenerateNetworkDataCommand extends Command
         {--graph=* : Datasets to generate: referrals, follows, co-play (default: all requested by the counts)}
         {--seed=1 : Deterministic generator seed}
         {--batch=2000 : Rows per bulk insert batch}
+        {--chunk=100000 : Rows per durable chunk; progress prints every chunk}
+        {--resume : Continue from the last row already written instead of starting over}
         {--truncate : Empty the target tables first}
         {--users-table=users : Host table with id and referred_by_id}
         {--follows-table=follows : Pivot table with follower_id and followee_id}
@@ -50,8 +52,12 @@ final class GenerateNetworkDataCommand extends Command
             return self::FAILURE;
         }
 
-        $generator = new NetworkDataGenerator(new BulkLoader(DB::connection(), $options->batch));
+        $generator = new NetworkDataGenerator(new BulkLoader(DB::connection(), $options->batch, $options->chunk));
         $started = hrtime(true);
+
+        if ($options->resume) {
+            $this->components->info('Resuming from the last written row in each target table.');
+        }
 
         try {
             if (in_array('referrals', $datasets, true)) {
@@ -143,6 +149,8 @@ final class GenerateNetworkDataCommand extends Command
             communitySize: (int) $this->option('community-size'),
             seed: (int) $this->option('seed'),
             batch: (int) $this->option('batch'),
+            chunk: (int) $this->option('chunk'),
+            resume: (bool) $this->option('resume'),
             truncate: (bool) $this->option('truncate'),
             usersTable: (string) $this->option('users-table'),
             followsTable: (string) $this->option('follows-table'),

@@ -1,0 +1,84 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Host users (and referral nodes) to generate
+        required: false
+        default: '10000000'
+      follows_per_user:
+        description: Outbound follow edges per user
+        required: false
+        default: '50'
+      match_players:
+        description: Match-player rows to generate (about 10 per user)
+        required: false
+        default: '100000000'
+      chunk:
+        description: Rows per durable chunk during generation
+        required: false
+        default: '250000'
+      iterations:
+        description: Measured requests per endpoint, cold and cached
+        required: false
+        default: '10'
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSION: '8.4'
+  BENCH_DRIVER: sqlite
+
+jobs:
+  benchmark:
+    name: Stress benchmark (${{ inputs.users }} users)
+    # Self-hosted runner: the 10M dataset does not fit an ephemeral GitHub box.
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["self-hosted","Linux"]') }}
+    timeout-minutes: 600
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Generate the dataset
+        run: |
+          php benchmarks/generate.php \
+            --users=${{ inputs.users }} \
+            --follows-per-user=${{ inputs.follows_per_user }} \
+            --match-players=${{ inputs.match_players }} \
+            --chunk=${{ inputs.chunk }}
+          echo "BENCH_GENERATION_SECONDS=$(cat benchmarks/storage/generation-seconds.txt)" >> "$GITHUB_ENV"
+
+      - name: Rebuild the graphs and measure the endpoints
+        run: |
+          php benchmarks/bench.php \
+            --users=${{ inputs.users }} \
+            --follows-per-user=${{ inputs.follows_per_user }} \
+            --match-players=${{ inputs.match_players }} \
+            --iterations=${{ inputs.iterations }}
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results-${{ inputs.users }}
+          path: |
+            benchmarks/RESULTS.md
+            benchmarks/storage/last-run.json
+          if-no-files-found: warn

@@ -126,6 +126,40 @@ it('generates co-play rows grouped into bounded matches', function (): void {
     expect((int) $largest->players)->toBe(10);
 });
 
+it('resumes referrals, follows and co-play without duplicating rows', function (): void {
+    $this->artisan('network-graph:generate', [
+        '--users' => 120,
+        '--follows-per-user' => 10,
+        '--match-players' => 400,
+        '--players-per-match' => 10,
+        '--chunk' => 25,
+    ])->assertSuccessful();
+
+    $this->artisan('network-graph:generate', [
+        '--users' => 200,
+        '--follows-per-user' => 10,
+        '--match-players' => 800,
+        '--players-per-match' => 10,
+        '--chunk' => 25,
+        '--resume' => true,
+    ])->assertSuccessful();
+
+    expect(DB::table('users')->count())->toBe(200)
+        ->and(DB::table('users')->distinct()->count('id'))->toBe(200)
+        ->and(DB::table('follows')->count())->toBe(2000)
+        ->and(DB::table('follows')->select('follower_id', 'followee_id')->distinct()->count())->toBe(2000)
+        ->and(DB::table('match_players')->count())->toBe(800)
+        ->and(DB::table('match_players')->select('match_id', 'user_id')->distinct()->count())->toBe(800);
+});
+
+it('refuses to resume and truncate at the same time', function (): void {
+    $this->artisan('network-graph:generate', [
+        '--users' => 10,
+        '--truncate' => true,
+        '--resume' => true,
+    ])->assertFailed();
+});
+
 it('rejects unknown datasets', function (): void {
     $this->artisan('network-graph:generate', [
         '--users' => 10,

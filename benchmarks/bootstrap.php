@@ -21,10 +21,12 @@ use Filament\Schemas\SchemasServiceProvider;
 use Filament\Support\SupportServiceProvider;
 use Filament\Tables\TablesServiceProvider;
 use Filament\Widgets\WidgetsServiceProvider;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
 use Livewire\LivewireServiceProvider;
 use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider;
+use Workbench\App\Models\User;
 use Workbench\App\Providers\AdminPanelProvider;
 use Workbench\App\Providers\GraphRegistrationProvider;
 
@@ -58,7 +60,7 @@ function benchmark_database(): array
     }
 
     $options = $driver === 'mysql' || $driver === 'mariadb'
-        ? [\PDO::MYSQL_ATTR_LOCAL_INFILE => true]
+        ? [PDO::MYSQL_ATTR_LOCAL_INFILE => true]
         : [];
 
     return $config + [
@@ -101,7 +103,7 @@ function benchmark_app(array $database): Application
         options: ['extra' => ['providers' => $providers, 'dont-discover' => ['*']]],
     );
 
-    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $app->make(Kernel::class)->bootstrap();
 
     $config = $app->make('config');
     $config->set('app.key', 'base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=');
@@ -117,7 +119,7 @@ function benchmark_app(array $database): Application
     $config->set('network-explorer.views.shared_explorer', true);
 
     NetworkGraph::tree('referrals')
-        ->model(Workbench\App\Models\User::class)
+        ->model(User::class)
         ->parentKey('referred_by_id');
 
     return $app;

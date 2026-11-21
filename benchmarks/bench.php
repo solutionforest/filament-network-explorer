@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Generators\BulkLoader;
 use SolutionForest\FilamentNetworkExplorer\Generators\DataGenerationOptions;
 use SolutionForest\FilamentNetworkExplorer\Generators\NetworkDataGenerator;
@@ -92,6 +93,19 @@ function table_rows(string $table): int
     }
 
     return DB::table($table)->count();
+}
+
+function cpu_cores(): int
+{
+    if (is_file('/proc/cpuinfo')) {
+        return substr_count((string) file_get_contents('/proc/cpuinfo'), 'processor');
+    }
+
+    if (PHP_OS_FAMILY === 'Darwin') {
+        return (int) trim((string) shell_exec('sysctl -n hw.ncpu'));
+    }
+
+    return (int) trim((string) shell_exec('getconf _NPROCESSORS_ONLN 2>/dev/null'));
 }
 
 function database_size(Application $app): string
@@ -310,7 +324,7 @@ $prime = static function () use ($cache, $graphManager, $app): void {
         $graphManager->revision($name);
     }
 
-    $app->make(\SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch::class)->revision();
+    $app->make(GraphSearch::class)->revision();
 };
 
 $measured = [];
@@ -422,10 +436,19 @@ $results = [
         'Database driver' => DB::connection()->getDriverName(),
         'Server version' => server_version(),
         'Database size' => database_size($app),
-        'CPU cores' => (string) (is_file('/proc/cpuinfo') ? substr_count((string) file_get_contents('/proc/cpuinfo'), 'processor') : 0),
+        'CPU cores' => (string) cpu_cores(),
         'PHP memory limit' => (string) ini_get('memory_limit'),
-        'Dataset' => sprintf('%s users, %s follow edges, %s match-player rows', number_format($users), number_format($users * $followsPerUser), number_format($matchPlayers)),
-        'Generation time' => $generationSeconds > 0 ? round($generationSeconds, 1).' s' : 'reused existing data',
+        'Dataset' => sprintf(
+            '%s users, %s follow edges, %s match-player rows',
+            number_format(table_rows('users')),
+            number_format(table_rows('follows')),
+            number_format(table_rows('match_players')),
+        ),
+        'Generation time' => $generationSeconds > 0
+            ? round($generationSeconds, 1).' s'
+            : (getenv('BENCH_GENERATION_SECONDS') !== false
+                ? round((float) getenv('BENCH_GENERATION_SECONDS'), 1).' s'
+                : 'reused existing data'),
         'Iterations per endpoint' => (string) $iterations,
     ],
     'dataset' => [

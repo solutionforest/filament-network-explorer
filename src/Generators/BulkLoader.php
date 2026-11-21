@@ -28,6 +28,7 @@ final class BulkLoader
     public function __construct(
         private readonly Connection $connection,
         private readonly int $batchSize = 2000,
+        private readonly int $flushEvery = 100_000,
     ) {}
 
     /**
@@ -35,7 +36,7 @@ final class BulkLoader
      * @param  iterable<int, list<bool|float|int|string|null>>  $rows
      * @return int the number of rows written
      */
-    public function load(string $table, array $columns, iterable $rows): int
+    public function load(string $table, array $columns, iterable $rows, bool $ignoreDuplicates = false): int
     {
         if ($columns === []) {
             throw new RuntimeException('A bulk load needs at least one column.');
@@ -44,7 +45,7 @@ final class BulkLoader
         return match ($this->driver()) {
             'pgsql' => $this->loadWithCopy($table, $columns, $rows),
             'mysql', 'mariadb' => $this->loadWithLocalInfile($table, $columns, $rows),
-            default => $this->loadWithInserts($table, $columns, $rows),
+            default => $this->loadWithInserts($table, $columns, $rows, $ignoreDuplicates),
         };
     }
 
@@ -66,16 +67,26 @@ final class BulkLoader
         ));
 
         $written = 0;
+        $sinceCommit = 0;
         $buffer = [];
 
-        $this->connection->transaction(function () use ($pdo, $table, $fields, $rows, &$written, &$buffer): void {
+        $this->connection->beginTransaction();
+
+        try {
             foreach ($rows as $row) {
                 $buffer[] = $this->postgresLine($row);
 
                 if (count($buffer) >= $this->batchSize) {
                     $this->copyChunk($pdo, $table, $fields, $buffer);
                     $written += count($buffer);
+                    $sinceCommit += count($buffer);
                     $buffer = [];
+                }
+
+                if ($sinceCommit >= $this->flushEvery) {
+                    $this->connection->commit();
+                    $this->connection->beginTransaction();
+                    $sinceCommit = 0;
                 }
             }
 
@@ -83,7 +94,13 @@ final class BulkLoader
                 $this->copyChunk($pdo, $table, $fields, $buffer);
                 $written += count($buffer);
             }
-        });
+
+            $this->connection->commit();
+        } catch (Throwable $exception) {
+            $this->connection->rollBack();
+
+            throw $exception;
+        }
 
         return $written;
     }
@@ -188,10 +205,10 @@ final class BulkLoader
      * @param  list<string>  $columns
      * @param  iterable<int, list<bool|float|int|string|null>>  $rows
      */
-    private function loadWithInserts(string $table, array $columns, iterable $rows): int
+    private function loadWithInserts(string $table, array $columns, iterable $rows, bool $ignoreDuplicates = false): int
     {
         if ($this->driver() !== 'sqlite') {
-            return $this->insertRows($table, $columns, $rows);
+            return $this->insertRows($table, $columns, $rows, $ignoreDuplicates);
         }
 
         // A caller (or a test) may already hold a transaction; SQLite refuses
@@ -203,41 +220,55 @@ final class BulkLoader
             $this->connection->statement('PRAGMA journal_mode = MEMORY');
         }
 
+        $written = 0;
+        $sinceCommit = 0;
+        $buffer = [];
+
+        $this->connection->beginTransaction();
+
         try {
-            return $this->connection->transaction(function () use ($table, $columns, $rows): int {
-                $written = 0;
-                $buffer = [];
+            foreach ($rows as $row) {
+                $buffer[] = $row;
 
-                foreach ($rows as $row) {
-                    $buffer[] = $row;
-
-                    if (count($buffer) >= $this->batchSize) {
-                        $this->insertRows($table, $columns, $buffer);
-                        $written += count($buffer);
-                        $buffer = [];
-                    }
-                }
-
-                if ($buffer !== []) {
-                    $this->insertRows($table, $columns, $buffer);
+                if (count($buffer) >= $this->batchSize) {
+                    $this->insertRows($table, $columns, $buffer, $ignoreDuplicates);
                     $written += count($buffer);
+                    $sinceCommit += count($buffer);
+                    $buffer = [];
                 }
 
-                return $written;
-            });
+                if ($sinceCommit >= $this->flushEvery) {
+                    $this->connection->commit();
+                    $this->connection->beginTransaction();
+                    $sinceCommit = 0;
+                }
+            }
+
+            if ($buffer !== []) {
+                $this->insertRows($table, $columns, $buffer, $ignoreDuplicates);
+                $written += count($buffer);
+            }
+
+            $this->connection->commit();
+        } catch (Throwable $exception) {
+            $this->connection->rollBack();
+
+            throw $exception;
         } finally {
             if ($tuned) {
                 $this->connection->statement('PRAGMA synchronous = FULL');
                 $this->connection->statement('PRAGMA journal_mode = DELETE');
             }
         }
+
+        return $written;
     }
 
     /**
      * @param  list<string>  $columns
      * @param  iterable<int, list<bool|float|int|string|null>>  $rows
      */
-    private function insertRows(string $table, array $columns, iterable $rows): int
+    private function insertRows(string $table, array $columns, iterable $rows, bool $ignoreDuplicates = false): int
     {
         // SQLite allows 999 bound variables per statement; other engines are
         // higher, but this keeps every engine on the safe side.
@@ -250,18 +281,32 @@ final class BulkLoader
             $buffer[] = $this->associate($columns, $row);
 
             if (count($buffer) >= $perStatement) {
-                $this->connection->table($table)->insert($buffer);
+                $this->insertBuffer($table, $buffer, $ignoreDuplicates);
                 $written += count($buffer);
                 $buffer = [];
             }
         }
 
         if ($buffer !== []) {
-            $this->connection->table($table)->insert($buffer);
+            $this->insertBuffer($table, $buffer, $ignoreDuplicates);
             $written += count($buffer);
         }
 
         return $written;
+    }
+
+    /**
+     * @param  list<array<string, bool|float|int|string|null>>  $buffer
+     */
+    private function insertBuffer(string $table, array $buffer, bool $ignoreDuplicates): void
+    {
+        if ($ignoreDuplicates) {
+            $this->connection->table($table)->insertOrIgnore($buffer);
+
+            return;
+        }
+
+        $this->connection->table($table)->insert($buffer);
     }
 
     /**

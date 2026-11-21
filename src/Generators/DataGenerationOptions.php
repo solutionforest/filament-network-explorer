@@ -22,6 +22,8 @@ final readonly class DataGenerationOptions
         public int $communitySize = 200,
         public int $seed = 1,
         public int $batch = 2000,
+        public int $chunk = 100_000,
+        public bool $resume = false,
         public bool $truncate = false,
         public string $usersTable = 'users',
         public string $followsTable = 'follows',
@@ -57,6 +59,14 @@ final readonly class DataGenerationOptions
 
         if ($batch < 1) {
             throw new InvalidArgumentException('The batch size must be positive.');
+        }
+
+        if ($chunk < 1) {
+            throw new InvalidArgumentException('The chunk size must be positive.');
+        }
+
+        if ($truncate && $resume) {
+            throw new InvalidArgumentException('--truncate and --resume cannot be combined.');
         }
     }
 

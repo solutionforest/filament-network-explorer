@@ -49,10 +49,16 @@ final class NetworkDataGenerator
         $this->ensureTable($options->usersTable);
         $this->truncate($options->usersTable, $options->truncate);
 
+        $start = $options->resume ? $this->maxWritten($options->usersTable, 'id') : 0;
+
+        if ($start >= $options->users) {
+            return 0;
+        }
+
         return $this->loader->load(
             $options->usersTable,
             ['id', 'referred_by_id', 'created_at', 'updated_at'],
-            $this->referralRows($options, $onProgress),
+            $this->referralRows($options, $start, $onProgress),
         );
     }
 
@@ -71,10 +77,17 @@ final class NetworkDataGenerator
         $this->ensureTable($options->followsTable);
         $this->truncate($options->followsTable, $options->truncate);
 
+        $start = $options->resume ? $this->maxWritten($options->followsTable, 'follower_id') : 0;
+
+        if ($start >= $options->users) {
+            return 0;
+        }
+
         return $this->loader->load(
             $options->followsTable,
             ['follower_id', 'followee_id', 'created_at'],
-            $this->followRows($options, $onProgress),
+            $this->followRows($options, $start, $onProgress),
+            $options->resume,
         );
     }
 
@@ -95,25 +108,42 @@ final class NetworkDataGenerator
         $this->ensureTable($options->matchPlayersTable);
         $this->truncate($options->matchPlayersTable, $options->truncate);
 
+        $start = $options->resume ? $this->maxWritten($options->matchPlayersTable, 'match_id') : 0;
+
+        if ($start >= $matches) {
+            return 0;
+        }
+
         return $this->loader->load(
             $options->matchPlayersTable,
             ['match_id', 'user_id', 'created_at'],
-            $this->coPlayRows($options, $onProgress),
+            $this->coPlayRows($options, $start, $onProgress),
+            $options->resume,
         );
     }
 
     /**
      * @return iterable<int, list<bool|float|int|string|null>>
      */
-    private function referralRows(DataGenerationOptions $options, ?Closure $onProgress): iterable
+    private function referralRows(DataGenerationOptions $options, int $start, ?Closure $onProgress): iterable
     {
-        $rng = new Rng($options->seed);
+        $rng = new Rng($options->seed ^ $start);
         $timestamps = $this->timestamps();
         $users = $options->users;
         $chain = min($options->chainDepth, $users) + 1;
-        $hubs = [1];
+        $hubs = [];
 
-        for ($id = 1; $id <= $users; $id++) {
+        // Replaying the generator from `$start` needs the hub pool as it was
+        // after the previous chunk: the first HUB_POOL ids.
+        for ($hub = 1; $hub <= min($start, self::HUB_POOL); $hub++) {
+            $hubs[] = $hub;
+        }
+
+        if ($hubs === []) {
+            $hubs = [1];
+        }
+
+        for ($id = $start + 1; $id <= $users; $id++) {
             $parent = match (true) {
                 $id === 1 => null,
                 $id <= $chain => $id - 1,
@@ -132,7 +162,7 @@ final class NetworkDataGenerator
 
             yield [$id, $parent, $created, $created];
 
-            if ($onProgress !== null && $id % 200_000 === 0) {
+            if ($onProgress !== null && $id % $options->chunk === 0) {
                 $onProgress($id);
             }
         }
@@ -141,17 +171,18 @@ final class NetworkDataGenerator
     /**
      * @return iterable<int, list<bool|float|int|string|null>>
      */
-    private function followRows(DataGenerationOptions $options, ?Closure $onProgress): iterable
+    private function followRows(DataGenerationOptions $options, int $start, ?Closure $onProgress): iterable
     {
-        $rng = new Rng($options->seed ^ 0x5F3759DF);
+        $rng = new Rng($options->seed ^ 0x5F3759DF ^ $start);
         $timestamps = $this->timestamps();
         $users = $options->users;
         $perUser = min($options->followsPerUser, max(0, $users - 1));
         $celebrities = max(0, min($options->celebrityCount, $perUser));
         $celebrityRate = min(1.0, $options->celebrityFollowers / max(1, $users));
         $written = 0;
+        $first = $start + 1;
 
-        for ($follower = 1; $follower <= $users; $follower++) {
+        for ($follower = $first; $follower <= $users; $follower++) {
             /** @var array<int, true> $targets */
             $targets = [];
 
@@ -183,7 +214,7 @@ final class NetworkDataGenerator
                 yield [$follower, $target, $created];
                 $written++;
 
-                if ($onProgress !== null && $written % 1_000_000 === 0) {
+                if ($onProgress !== null && $written % $options->chunk === 0) {
                     $onProgress($written);
                 }
             }
@@ -193,17 +224,18 @@ final class NetworkDataGenerator
     /**
      * @return iterable<int, list<bool|float|int|string|null>>
      */
-    private function coPlayRows(DataGenerationOptions $options, ?Closure $onProgress): iterable
+    private function coPlayRows(DataGenerationOptions $options, int $start, ?Closure $onProgress): iterable
     {
-        $rng = new Rng($options->seed ^ 0x2545F491);
+        $rng = new Rng($options->seed ^ 0x2545F491 ^ $start);
         $timestamps = $this->timestamps();
         $users = $options->users;
         $matches = $options->matches();
         $size = max($options->communitySize, $options->playersPerMatch);
         $communities = max(1, intdiv($users + $size - 1, $size));
         $written = 0;
+        $first = $start + 1;
 
-        for ($match = 1; $match <= $matches; $match++) {
+        for ($match = $first; $match <= $matches; $match++) {
             $community = ($match * 2_654_435_761) % $communities;
             $start = ($community * $size) + 1;
             $end = min($users, ($community + 1) * $size);
@@ -225,7 +257,7 @@ final class NetworkDataGenerator
                 yield [$match, $player, $created];
                 $written++;
 
-                if ($onProgress !== null && $written % 1_000_000 === 0) {
+                if ($onProgress !== null && $written % $options->chunk === 0) {
                     $onProgress($written);
                 }
             }
@@ -258,6 +290,16 @@ final class NetworkDataGenerator
         $index = (int) floor((($position - 1) / $total) * (self::TIMESTAMP_BUCKETS - 1));
 
         return max(0, min(self::TIMESTAMP_BUCKETS - 1, $index));
+    }
+
+    /**
+     * The last key already written to a table, or 0 when it is empty.
+     */
+    private function maxWritten(string $table, string $column): int
+    {
+        $value = DB::table($table)->max($column);
+
+        return is_numeric($value) ? (int) $value : 0;
     }
 
     private function ensureTable(string $table): void
