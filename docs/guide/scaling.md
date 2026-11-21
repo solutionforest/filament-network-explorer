@@ -115,7 +115,13 @@ The full run does not belong on a laptop or the normal CI job. Dispatch
 `.github/workflows/benchmark.yml` on the self-hosted runner; it takes the user
 count (default `10000000`), generates, rebuilds, benchmarks and uploads
 `RESULTS.md` as an artifact. The workflow is manual (`workflow_dispatch`) so a
-multi-hour dataset load never blocks a pull request.
+multi-hour dataset load never blocks a pull request. GitHub only lists
+dispatchable workflows from the default branch, so run it after the workflow
+has landed on `main`:
+
+```bash
+gh workflow run benchmark.yml -f users=10000000
+```
 
 SQLite is the reference for the CI dataset because it needs no service
 containers. MySQL 8 and PostgreSQL 15+ use the same code paths; set
