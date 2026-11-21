@@ -21,7 +21,7 @@ final class ReadModelGraphSearch implements GraphSearch
 {
     public function __construct(private readonly NetworkExplorerConfig $config) {}
 
-    public function search(string $query, int $limit): array
+    public function search(string $query, int $limit, bool $includeSensitive = true): array
     {
         $term = trim($query);
 
@@ -35,7 +35,7 @@ final class ReadModelGraphSearch implements GraphSearch
         $results = [];
         $seen = [];
 
-        foreach ($this->entityMatches($like, $limit) as $result) {
+        foreach ($this->entityMatches($like, $limit, $includeSensitive) as $result) {
             $key = $result->type.':'.$result->id;
 
             if (isset($seen[$key])) {
@@ -50,7 +50,7 @@ final class ReadModelGraphSearch implements GraphSearch
             }
         }
 
-        foreach ($this->networkMatches($like, $limit) as $result) {
+        foreach ($this->networkMatches($like, $limit, $includeSensitive) as $result) {
             $key = $result->type.':'.$result->id;
 
             if (isset($seen[$key])) {
@@ -65,7 +65,7 @@ final class ReadModelGraphSearch implements GraphSearch
             }
         }
 
-        foreach ($this->userMatches($like, $limit) as $result) {
+        foreach ($this->userMatches($like, $limit, $includeSensitive) as $result) {
             $key = $result->type.':'.$result->id;
 
             if (isset($seen[$key])) {
@@ -126,7 +126,7 @@ final class ReadModelGraphSearch implements GraphSearch
     /**
      * @return list<SearchResult>
      */
-    private function entityMatches(string $like, int $limit): array
+    private function entityMatches(string $like, int $limit, bool $includeSensitive): array
     {
         $table = $this->config->tables()->entityClusterMembers;
 
@@ -134,17 +134,28 @@ final class ReadModelGraphSearch implements GraphSearch
             return [];
         }
 
-        $rows = DB::table($table)
-            ->select('entity_id', 'fingerprint', 'model')
-            ->where(function (Builder $query) use ($like): void {
-                $query->where('entity_id', 'like', $like)
-                    ->orWhere('fingerprint', 'like', $like)
-                    ->orWhere('model', 'like', $like)
-                    ->orWhere('attributes', 'like', $like);
-            })
+        $query = DB::table($table)
+            ->select('entity_id', 'model')
             ->orderBy('entity_id')
-            ->limit($limit)
-            ->get();
+            ->limit($limit);
+
+        if ($includeSensitive) {
+            $query
+                ->addSelect('fingerprint')
+                ->where(function (Builder $query) use ($like): void {
+                    $query->where('entity_id', 'like', $like)
+                        ->orWhere('fingerprint', 'like', $like)
+                        ->orWhere('model', 'like', $like)
+                        ->orWhere('attributes', 'like', $like);
+                });
+        } else {
+            $query->where(function (Builder $query) use ($like): void {
+                $query->where('model', 'like', $like)
+                    ->orWhere('os', 'like', $like);
+            });
+        }
+
+        $rows = $query->get();
 
         $results = [];
 
@@ -170,8 +181,12 @@ final class ReadModelGraphSearch implements GraphSearch
     /**
      * @return list<SearchResult>
      */
-    private function networkMatches(string $like, int $limit): array
+    private function networkMatches(string $like, int $limit, bool $includeSensitive): array
     {
+        if (! $includeSensitive) {
+            return [];
+        }
+
         $table = $this->config->tables()->referralStats;
 
         if (! Schema::hasTable($table)) {
@@ -210,8 +225,12 @@ final class ReadModelGraphSearch implements GraphSearch
     /**
      * @return list<SearchResult>
      */
-    private function userMatches(string $like, int $limit): array
+    private function userMatches(string $like, int $limit, bool $includeSensitive): array
     {
+        if (! $includeSensitive) {
+            return [];
+        }
+
         $table = $this->config->tables()->referralClosure;
 
         if (! Schema::hasTable($table)) {

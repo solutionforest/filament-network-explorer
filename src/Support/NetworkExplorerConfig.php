@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Support;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
 
 final readonly class NetworkExplorerConfig
 {
-    public function __construct(private Repository $repository) {}
+    public function __construct(private Container $container) {}
 
     public function clientView(): bool
     {
@@ -135,7 +136,16 @@ final readonly class NetworkExplorerConfig
 
     private function value(string $key, mixed $default): mixed
     {
-        return $this->repository->get('network-explorer.'.$key, $default);
+        return $this->repository()->get('network-explorer.'.$key, $default);
+    }
+
+    /**
+     * Resolve the config repository per call so Octane request-scoped config
+     * clones and runtime changes are observed.
+     */
+    private function repository(): Repository
+    {
+        return $this->container->make('config');
     }
 
     private function toBool(mixed $value, bool $default): bool

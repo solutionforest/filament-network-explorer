@@ -16,6 +16,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetwork;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
+use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
@@ -23,7 +24,8 @@ use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
  *
  * Edges reference nodes by integer index, node id strings are only emitted
  * once, and optional zero/empty fields are omitted to keep payloads small.
- * Identifiers are replaced with stable redacted tokens in client mode.
+ * Identifiers become keyed HMAC display tokens, and routable entity ids become
+ * encrypted handles, in client mode.
  */
 final class GraphPayloadFactory
 {
@@ -32,6 +34,7 @@ final class GraphPayloadFactory
         private readonly ReferralGraphSource $referrals,
         private readonly GraphSearch $search,
         private readonly NetworkExplorerConfig $config,
+        private readonly ClientIdCodec $codec,
     ) {}
 
     public function revision(): string
@@ -81,7 +84,7 @@ final class GraphPayloadFactory
             ],
             'referral' => [
                 'networks' => $networks,
-                'leaderboards' => $this->referrals->leaderboards(15),
+                'leaderboards' => $this->leaderboards($redact),
                 'totals' => [
                     'networks' => count($networks),
                     'users' => $userTotal,
@@ -152,7 +155,7 @@ final class GraphPayloadFactory
 
     public function search(string $query, bool $redact): GraphPayload
     {
-        $results = $this->search->search($query, 25);
+        $results = $this->search->search($query, 25, ! $redact);
         $items = [];
 
         foreach ($results as $result) {
@@ -234,7 +237,7 @@ final class GraphPayloadFactory
     private function entityNode(EntityNode $entity, bool $redact): array
     {
         $data = [
-            'id' => $this->redactId($entity->id, $redact),
+            'id' => $redact ? $this->codec->handle($entity->id) : $entity->id,
             'model' => $entity->model,
             'os' => $entity->os,
             'attribute_count' => $entity->attributeCount,
@@ -329,17 +332,56 @@ final class GraphPayloadFactory
      */
     private function searchResult(SearchResult $result, bool $redact): array
     {
+        $id = match (true) {
+            ! $redact => $result->id,
+            // Entity results must be fetchable by the client detail endpoint.
+            $result->type === 'entity' => $this->codec->handle($result->id),
+            // Network ids are aggregate keys used for fetching; keep them raw.
+            $result->type === 'network' => $result->id,
+            default => $this->redactId($result->id, true),
+        };
+
         $data = [
             'type' => $result->type,
-            'id' => $this->redactId($result->id, $redact),
-            'label' => $redact ? ucfirst($result->type).' '.$this->redactId($result->id, true) : $result->label,
+            'id' => $id,
+            'label' => $redact ? ucfirst($result->type) : $result->label,
         ];
 
         if ($result->contextId !== null && $result->contextId !== '') {
-            $data['context'] = $this->redactId($result->contextId, $redact);
+            $data['context'] = $redact && $result->type !== 'network'
+                ? $this->redactId($result->contextId, true)
+                : $result->contextId;
         }
 
         return $data;
+    }
+
+    /**
+     * @return array{direct: list<array{id: string, count: int}>, downstream: list<array{id: string, count: int}>}
+     */
+    private function leaderboards(bool $redact): array
+    {
+        $leaderboards = $this->referrals->leaderboards(15);
+
+        if (! $redact) {
+            return $leaderboards;
+        }
+
+        $redacted = [
+            'direct' => [],
+            'downstream' => [],
+        ];
+
+        foreach ($leaderboards as $metric => $entries) {
+            foreach ($entries as $entry) {
+                $redacted[$metric][] = [
+                    'id' => $this->redactId($entry['id'], true),
+                    'count' => $entry['count'],
+                ];
+            }
+        }
+
+        return $redacted;
     }
 
     private function scope(): GraphScope
@@ -349,11 +391,7 @@ final class GraphPayloadFactory
 
     private function redactId(string $id, bool $redact): string
     {
-        if (! $redact) {
-            return $id;
-        }
-
-        return 'redacted-'.substr(hash('sha256', $id), 0, 12);
+        return $redact ? $this->codec->redact($id) : $id;
     }
 
     /**

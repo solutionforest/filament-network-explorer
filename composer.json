@@ -29,14 +29,14 @@
     "autoload": {
         "psr-4": {
             "SolutionForest\\FilamentNetworkExplorer\\": "src/",
-            "SolutionForest\\FilamentNetworkExplorer\\Database\\": "database/"
+            "SolutionForest\\FilamentNetworkExplorer\\Database\\Seeders\\": "database/seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
             "SolutionForest\\FilamentNetworkExplorer\\Tests\\": "tests/",
             "Workbench\\App\\": "workbench/app/",
-            "Workbench\\Database\\": "workbench/database/"
+            "Workbench\\Database\\Seeders\\": "workbench/database/seeders/"
         }
     },
     "scripts": {

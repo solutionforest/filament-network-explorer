@@ -13,6 +13,7 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Http\Payload\GraphPayloadFactory;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,6 +23,7 @@ final class GraphController
         private readonly GraphPayloadFactory $payloads,
         private readonly GraphCache $cache,
         private readonly NetworkExplorerConfig $config,
+        private readonly ClientIdCodec $codec,
     ) {}
 
     public function overview(Request $request): Response
@@ -57,9 +59,22 @@ final class GraphController
     {
         $this->authorizeRequest();
 
+        $redact = $this->redact();
+        $entityId = $entity;
+
+        if ($redact) {
+            $resolved = $this->codec->resolve($entity);
+
+            if ($resolved === null) {
+                abort(404);
+            }
+
+            $entityId = $resolved;
+        }
+
         $payload = $this->resolve(
-            'entity-attributes:'.$entity,
-            fn (): ?GraphPayload => $this->payloads->entityAttributes($entity, $this->redact()),
+            'entity-attributes:'.$entityId,
+            fn (): ?GraphPayload => $this->payloads->entityAttributes($entityId, $redact),
         );
 
         if (! $payload instanceof GraphPayload) {
@@ -117,7 +132,7 @@ final class GraphController
     {
         $quotedEtag = '"'.$payload->etag.'"';
         $headers = [
-            'Cache-Control' => 'private, max-age='.$this->config->cacheTtl(),
+            'Cache-Control' => 'private, max-age='.$this->plugin()->getCacheTtl(),
         ];
 
         if ($request->header('If-None-Match') === $quotedEtag) {

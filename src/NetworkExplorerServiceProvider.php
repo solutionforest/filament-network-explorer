@@ -6,7 +6,6 @@ namespace SolutionForest\FilamentNetworkExplorer;
 
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
-use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Foundation\Application;
 use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
@@ -46,11 +45,8 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
-        $this->app->singleton(NetworkExplorerConfig::class, function (Application $app): NetworkExplorerConfig {
-            /** @var ConfigRepository $config */
-            $config = $app->make('config');
-
-            return new NetworkExplorerConfig($config);
+        $this->app->singleton(NetworkExplorerConfig::class, static function (Application $app): NetworkExplorerConfig {
+            return new NetworkExplorerConfig($app);
         });
 
         $this->app->bind(EntityGraphSource::class, ReadModelEntityGraphSource::class);
