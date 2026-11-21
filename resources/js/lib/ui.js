@@ -210,6 +210,9 @@ export const STYLES = `
 .network-explorer__card:hover { border-color: var(--ne-accent); }
 .network-explorer__card-title { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; }
 .network-explorer__card-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; color: var(--ne-muted); font-size: 0.76rem; margin-top: 0.25rem; }
+.network-explorer__card-members { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+.network-explorer__card-members .network-explorer__insight-link { min-height: 32px; padding: 0.2rem 0.55rem; border: 1px solid var(--ne-border); border-radius: 999px; background: var(--ne-panel); color: var(--ne-text); font: inherit; cursor: pointer; }
+.network-explorer__card-members .network-explorer__insight-link:hover { border-color: var(--ne-accent); }
 .network-explorer__swatch { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 999px; margin-right: 0.3rem; vertical-align: middle; }
 .network-explorer__legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; color: var(--ne-muted); font-size: 0.76rem; }
 .network-explorer__note { color: var(--ne-muted); font-size: 0.78rem; margin: 0; }
@@ -562,4 +565,190 @@ export function legend(entries) {
     }
 
     return row
+}
+
+export function renderFollowInsights(container, insights, onSelectPerson) {
+    container.replaceChildren()
+
+    if (!insights || typeof insights !== 'object') {
+        container.hidden = true
+        return
+    }
+
+    const number = (value) => Number(value ?? 0)
+    const percent = (value) => `${(number(value) * 100).toFixed(1)}%`
+    const sections = []
+
+    const section = (title, items) => {
+        if (items.length === 0) {
+            return
+        }
+
+        const wrapper = el('div', 'network-explorer__insight')
+        wrapper.append(el('h3', 'network-explorer__insight-title', title))
+
+        const list = el('ul', 'network-explorer__chips')
+
+        for (const item of items) {
+            const chip = el('li', 'network-explorer__chip')
+
+            if (item.id && typeof onSelectPerson === 'function') {
+                const button = el('button', 'network-explorer__insight-link', item.label)
+                button.type = 'button'
+                button.addEventListener('click', () => onSelectPerson(item.id))
+                chip.append(button)
+            } else {
+                chip.textContent = item.label
+            }
+
+            list.append(chip)
+        }
+
+        wrapper.append(list)
+        sections.push(wrapper)
+    }
+
+    const mostFollowed = Array.isArray(insights.most_followed) ? insights.most_followed : []
+    section('Most followed', mostFollowed.slice(0, 5).map((entry) => ({
+        id: entry.id,
+        label: `${entry.id} · ${number(entry.count)} followers`,
+    })))
+
+    const growing = Array.isArray(insights.fastest_growing) ? insights.fastest_growing : []
+    section(`Fastest growing (${number(insights.growth_window_days)} days)`, growing.slice(0, 5).map((entry) => ({
+        id: entry.id,
+        label: `${entry.id} · +${number(entry.gained)} new followers`,
+    })))
+
+    const spam = Array.isArray(insights.spam_like) ? insights.spam_like : []
+    section('Follows many, few follow back', spam.slice(0, 5).map((entry) => ({
+        id: entry.id,
+        label: `${entry.id} · follows ${number(entry.following)} · ${percent(entry.follow_back_rate)} follow back`,
+    })))
+
+    const rings = Array.isArray(insights.follow_rings) ? insights.follow_rings : []
+
+    if (rings.length > 0) {
+        const wrapper = el('div', 'network-explorer__insight')
+        wrapper.append(el('h3', 'network-explorer__insight-title', 'Tight follow rings'))
+
+        for (const ring of rings.slice(0, 3)) {
+            const row = el('p', 'network-explorer__note', `${number(ring.size)} accounts, all follow each other:`)
+            const list = el('ul', 'network-explorer__chips')
+            const members = Array.isArray(ring.members) ? ring.members : []
+
+            for (const member of members) {
+                const chip = el('li', 'network-explorer__chip')
+                const button = el('button', 'network-explorer__insight-link', member)
+                button.type = 'button'
+
+                if (typeof onSelectPerson === 'function') {
+                    button.addEventListener('click', () => onSelectPerson(member))
+                }
+
+                chip.append(button)
+                list.append(chip)
+            }
+
+            wrapper.append(row, list)
+        }
+
+        sections.push(wrapper)
+    }
+
+    const totals = insights.totals ?? {}
+    const rates = [
+        { label: `Mutual follows: ${number(totals.mutual_edges)} (${percent(totals.mutual_rate)})` },
+        { label: `People: ${number(totals.nodes)} · follows: ${number(totals.edges)}` },
+        { label: `Communities: ${number(totals.communities)}` },
+    ]
+    section('Rates', rates)
+
+    if (sections.length === 0) {
+        container.hidden = true
+        return
+    }
+
+    container.append(...sections)
+    container.hidden = false
+}
+
+export function renderFollowCommunities(container, communities, onSelectPerson) {
+    container.replaceChildren()
+
+    if (!Array.isArray(communities) || communities.length === 0) {
+        container.append(el('p', 'network-explorer__note', 'No follow communities found. Run a rebuild first.'))
+        return
+    }
+
+    const number = (value) => Number(value ?? 0)
+
+    for (const community of communities) {
+        const card = el('div', 'network-explorer__card')
+        const top = el('span', 'network-explorer__card-title')
+        top.append(el('span', null, `Community ${community.id}`))
+        top.append(el('span', null, `${number(community.size)} people`))
+
+        const meta = el('span', 'network-explorer__card-meta')
+        meta.append(el('span', null, `${number(community.edges)} follows`))
+        meta.append(el('span', null, `${number(community.mutual)} mutual`))
+        meta.append(el('span', null, `density ${(number(community.density) * 100).toFixed(0)}%`))
+
+        const members = el('span', 'network-explorer__card-members')
+        const list = Array.isArray(community.members) ? community.members : []
+
+        for (const member of list) {
+            const button = el('button', 'network-explorer__insight-link', member.id)
+            button.type = 'button'
+            button.title = `${number(member.in)} followers · ${number(member.out)} following`
+
+            if (typeof onSelectPerson === 'function') {
+                button.addEventListener('click', () => onSelectPerson(member.id))
+            }
+
+            members.append(button)
+        }
+
+        card.append(top, meta, members)
+        container.append(card)
+    }
+}
+
+export function createPersonOpener(container, { placeholder = 'Open a person', onSubmit }) {
+    const wrapper = el('div', 'network-explorer__search')
+    const input = el('input', 'network-explorer__search-input')
+    input.type = 'search'
+    input.placeholder = placeholder
+    input.setAttribute('aria-label', placeholder)
+
+    const button = el('button', 'network-explorer__search-button', 'Open')
+    button.type = 'button'
+
+    const submit = () => {
+        const value = input.value.trim()
+
+        if (value !== '') {
+            onSubmit(value)
+        }
+    }
+
+    button.addEventListener('click', submit)
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault()
+            submit()
+        }
+    })
+
+    wrapper.append(input, button)
+    container.append(wrapper)
+
+    return {
+        get element() {
+            return wrapper
+        },
+        value() {
+            return input.value
+        },
+    }
 }

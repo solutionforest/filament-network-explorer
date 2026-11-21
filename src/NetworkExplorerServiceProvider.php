@@ -10,6 +10,7 @@ use Illuminate\Contracts\Foundation\Application;
 use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Commands\RebuildGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
@@ -21,6 +22,7 @@ use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
 use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision as CachedGraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\NullFollowGraphSource;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -45,6 +47,9 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
                 '2026_11_21_000008_create_network_graph_networks_table',
                 '2026_11_21_000009_create_network_graph_meta_table',
                 '2026_11_21_000010_create_network_graph_insights_table',
+                '2026_11_21_000011_create_network_graph_edges_table',
+                '2026_11_21_000012_create_network_graph_directed_nodes_table',
+                '2026_11_21_000013_create_network_graph_communities_table',
             ])
             ->runsMigrations()
             ->hasCommands([
@@ -61,6 +66,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
 
         $this->app->bind(EntityGraphSource::class, ReadModelEntityGraphSource::class);
         $this->app->bind(ReferralGraphSource::class, ReadModelReferralGraphSource::class);
+        $this->app->bind(FollowGraphSource::class, NullFollowGraphSource::class);
         $this->app->bind(GraphSearch::class, ReadModelGraphSearch::class);
         $this->app->bind(GraphCache::class, CacheGraphCache::class);
         $this->app->bind(GraphRevision::class, CachedGraphRevision::class);

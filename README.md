@@ -3,7 +3,7 @@
 A Filament plugin that shows **how things in your data are connected**, as an
 interactive 3D picture.
 
-It gives you two pages:
+It gives you three pages:
 
 - **Relationship map**: groups of *items* that share the same *details*. For
   example, phones that share user accounts, orders that share an address, or
@@ -12,6 +12,9 @@ It gives you two pages:
 - **Referral explorer**: *who invited whom*. Each person points to the people
   they brought in, so you can see big referral trees, the top referrers, and
   suspicious patterns such as people who referred themselves.
+- **Following explorer**: *who follows whom*. It starts with a community
+  overview, then opens a bounded two-hop network around one person. Arrows
+  point from follower to followee, and mutual follows are highlighted.
 
 You can use it for fraud checks, abuse reviews, community analysis, or any
 data that has "shared" or "invited by" links.
@@ -30,9 +33,13 @@ data that has "shared" or "invited by" links.
 | --- | --- |
 | ![List of referral networks](docs/screenshots/referral-overview-admin.png) | ![Referral tree: arrows point from inviter to invitee](docs/screenshots/referral-graph-admin.png) |
 
-| Client view: relationship map | Client view: referral network |
+| Following insights | One person's ego network |
 | --- | --- |
-| ![Client view of the relationship map with ids hidden](docs/screenshots/entity-map-client.png) | ![Client view of a referral network with ids hidden](docs/screenshots/referral-graph-client.png) |
+| ![Following overview: communities, most followed, fastest growing, spam-like accounts and follow rings](docs/screenshots/follow-overview-admin.png) | ![Two-hop ego network with arrows from follower to followee and green mutual edges](docs/screenshots/follow-ego-admin.png) |
+
+| Client view: relationship map | Client view: referral network | Client view: following insights |
+| --- | --- | --- |
+| ![Client view of the relationship map with ids hidden](docs/screenshots/entity-map-client.png) | ![Client view of a referral network with ids hidden](docs/screenshots/referral-graph-client.png) | ![Client view of the following overview with ids hidden](docs/screenshots/follow-overview-client.png) |
 
 **How to read the pictures**
 
@@ -43,6 +50,10 @@ data that has "shared" or "invited by" links.
 - In the referral explorer, **purple** is the person who started the tree,
   **red** marks a self-referral, and **blue** marks a person who also appears in
   the relationship map.
+- In the following explorer, **purple** is the person at the centre, **green**
+  means mutual follows, and **red** means the person follows many accounts that
+  do not follow back. Green lines are mutual; grey arrows point from follower
+  to followee.
 - Drag to rotate, scroll or pinch to zoom, hover for a quick summary, and click
   for full details.
 
@@ -80,7 +91,7 @@ sequenceDiagram
     participant Cache
     participant DB as Summary tables
 
-    You->>Page: Open the relationship map or referral explorer
+    You->>Page: Open the relationship map, referral or following explorer
     Page-->>You: Page with the 3D viewer
     You->>Data: Ask for the overview (short list)
     Data->>Cache: Already have this answer?
@@ -92,8 +103,8 @@ sequenceDiagram
         Data->>Cache: Keep it for next time
     end
     Data-->>You: Overview (ids hidden on client panels)
-    You->>Data: Open one group or network
-    Data-->>You: Only that group or network
+    You->>Data: Open one group, network or person
+    Data-->>You: Only that group, network or a bounded ego network
 ```
 
 ## Why it's faster than a static file
@@ -112,7 +123,8 @@ does not:
 
 ## Features
 
-- Two ready-made pages: relationship map and referral explorer.
+- Three ready-made pages: relationship map, referral explorer and following
+  explorer.
 - Works with **several panels**: for example a full admin panel plus a
   read-only client panel, each with its own settings.
 - **Client view**: hides ids, fingerprints and shared details, and client search
@@ -121,6 +133,8 @@ does not:
   small screens, and buttons are large enough to tap.
 - Follows Filament's **dark mode**, and respects the "reduce motion" setting.
 - **Laravel Octane ready**: nothing is stored between requests.
+- **Bounded ego networks**: opening a person with a million followers returns a
+  small sample plus explicit "+N more" counts, never the whole graph.
 - **Bring your own data**: use the bundled summary tables, or connect your own
   tables by writing a small data source class.
 
@@ -202,6 +216,7 @@ settings.
 | `clientView()` | Use the safe, read-only client pages in this panel. |
 | `entityMap(false)` | Hide the relationship map. |
 | `referralExplorer(false)` | Hide the referral explorer. |
+| `followExplorer(true)` | Show or hide the following explorer. It is also switched on when `graphs()` contains `follows`. |
 | `navigationGroup('Fraud')` | Put both pages under a navigation group. |
 | `navigationIcon(...)` | Change the navigation icon. |
 | `navigationSort(10)` | Change the navigation order. |
@@ -219,11 +234,12 @@ php artisan vendor:publish --tag=filament-network-explorer-config
 `config/network-explorer.php` covers: which pages are on, table names, the
 link and warning/critical limits, the dot limit, the cache store, time and key
 prefix, client privacy, an optional permission (Gate ability) for the data
-endpoints, and the demo dataset path.
+endpoints, the following explorer's ego hops and sampling, and the demo dataset
+path.
 
 ## Graph library API
 
-The two explorers are two shapes of one idea: a **relationship graph**. You
+The explorers are three shapes of one idea: a **relationship graph**. You
 describe a graph once in a service provider, and the package handles caching,
 rebuilding and serving it.
 
@@ -237,7 +253,8 @@ NetworkGraph::tree('referrals')
 
 // Who follows whom (direction matters, cycles are allowed).
 NetworkGraph::directed('follows')
-    ->pivot('follows', from: 'follower_id', to: 'followee_id');
+    ->pivot('follows', from: 'follower_id', to: 'followee_id')
+    ->occurredKey('created_at');
 
 // Who shares what (players sharing matches, devices sharing accounts).
 NetworkGraph::shared('co-play')
@@ -257,6 +274,11 @@ Rebuild one graph, or every graph, from the CLI:
 php artisan network-graph:rebuild referrals --sync
 php artisan network-graph:rebuild
 ```
+
+A directed graph also serves the following explorer. Add `follows` to the
+panel's graph list (or call `followExplorer()`) to show the page, and point
+`network-explorer.follow_graph` at a different name if yours is not called
+`follows`.
 
 A rebuild bumps the graph revision, clears that graph's cache and fires
 `Events\GraphRebuilt`. The queued `Jobs\RebuildGraph` job does the same work
@@ -293,6 +315,7 @@ The plugin does not expect any particular database design. Pick one of these:
 | `Contracts\GraphCache` | Caching answers | `Support\CacheGraphCache` |
 | `Contracts\GraphRevision` | Per-graph revision markers | `Support\GraphRevision` |
 | `Contracts\GraphInsightSource` | Cached overview insights for a graph | Built into model tree graphs |
+| `Contracts\FollowGraphSource` | Communities, a bounded ego network and following insights | `Sources\DirectedGraphSource` |
 
 If the tables don't exist yet, the default sources return empty pictures
 instead of errors.
@@ -361,6 +384,42 @@ The same rebuild runs on MySQL 8, PostgreSQL 15+ and SQLite. It expands the
 tree one level at a time in SQL instead of using a recursive CTE, so MySQL's
 `cte_max_recursion_depth` cannot break a deep chain.
 
+### Following a directed pivot
+
+If your follows live in a pivot table, register a `directed` graph and rebuild
+it:
+
+```php
+NetworkGraph::directed('follows')
+    ->pivot('follows', from: 'follower_id', to: 'followee_id')
+    ->occurredKey('created_at');
+```
+
+```bash
+php artisan network-graph:rebuild follows --sync
+```
+
+The rebuild streams the pivot in chunks, stores one row per edge (with the
+reciprocal edge marked as mutual), aggregates in-degree, out-degree and mutual
+counts in SQL, and assigns connected communities with a chunked union-find. It
+writes `network_graph_edges`, `network_graph_directed_nodes`,
+`network_graph_communities` and the following insights in
+`network_graph_insights`.
+
+The following overview shows:
+
+- **most followed** — highest in-degree;
+- **fastest growing** — new followers inside `follow.insights.growth_window_days`;
+- **follows many, few follow back** — at least `spam_min_following` follows and a
+  follow-back rate at or below `spam_max_follow_back_rate`;
+- **tight follow rings** — complete mutual groups of 3 to `max_ring_size` people.
+
+Opening a person requests a k-hop ego network (`follow.ego.hops`, default 2).
+Each node contributes at most `follow.ego.fanout` followers and followees, and
+the whole payload is capped by `maxNodesPerView`. The response counts what was
+left out (`more_in`, `more_out`, `omitted_nodes`, `omitted_edges`), so the page
+can say "+N more". The full graph is never sent.
+
 ### The summary tables
 
 | Table | Holds |
@@ -374,7 +433,10 @@ tree one level at a time in SQL instead of using a recursive CTE, so MySQL's
 | `network_graph_nodes` | Per-person aggregates for a model-bound tree graph. |
 | `network_graph_networks` | One summary row per network above `rebuild.min_network_size`. |
 | `network_graph_meta` | Rebuild watermark so the next run can be incremental. |
-| `network_graph_insights` | The cached insights shown on the overview. |
+| `network_graph_insights` | The cached insights shown on the overview (referral and following). |
+| `network_graph_edges` | One row per directed edge, with a mutual flag and edge time. |
+| `network_graph_directed_nodes` | Per-person in-degree, out-degree, mutual count and community. |
+| `network_graph_communities` | One summary row per connected community. |
 
 After your job writes new data, call
 `app(\SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision::class)->bump()` so
@@ -403,11 +465,14 @@ support caching headers (ETag, 304), and return 404 for unknown ids.
 | `networks/{network}` | One referral network with its people and invite links. |
 | `entities/{entity}/attributes` | One item and the details it has. |
 | `search?q=` | Search results. |
+| `follows/overview` | Communities and the following insights. |
+| `follows/people/{person}/ego?hops=2` | A bounded ego network around one person. |
 
 ## Try the demo
 
 The repository includes a small demo app with an admin panel, a client panel,
-and sample data (36 groups and 12 referral networks). You are signed in
+and sample data (36 groups, 12 referral networks, and a 94-person follow graph
+with a creator, mutual groups and promotional accounts). You are signed in
 automatically.
 
 ```bash

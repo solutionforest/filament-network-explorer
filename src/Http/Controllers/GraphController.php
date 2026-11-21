@@ -156,6 +156,66 @@ final class GraphController
         return $this->respond($request, $payload);
     }
 
+    public function followOverview(Request $request): Response
+    {
+        $this->authorizeRequest();
+
+        $graph = $this->config->followGraph();
+
+        if (! $this->graphs->has($graph)) {
+            abort(404);
+        }
+
+        $payload = $this->resolve(
+            $this->cacheKey($graph, 'follow-overview', $this->graphs->revision($graph)),
+            fn (): GraphPayload => $this->payloads->followOverview($this->scope(), $this->redact()),
+        );
+
+        if (! $payload instanceof GraphPayload) {
+            abort(404);
+        }
+
+        return $this->respond($request, $payload);
+    }
+
+    public function followEgo(Request $request, string $person): Response
+    {
+        $this->authorizeRequest();
+
+        $graph = $this->config->followGraph();
+
+        if (! $this->graphs->has($graph)) {
+            abort(404);
+        }
+
+        $redact = $this->redact();
+        $personId = $person;
+
+        if ($redact) {
+            $resolved = $this->codec->resolve($person);
+
+            if ($resolved === null) {
+                abort(404);
+            }
+
+            $personId = $resolved;
+        }
+
+        $hops = $request->integer('hops');
+        $hops = $hops >= 1 ? min($hops, 5) : $this->config->followEgoHops();
+
+        $payload = $this->resolve(
+            $this->cacheKey($graph, 'follow-ego:'.$personId.':'.$hops, $this->graphs->revision($graph)),
+            fn (): ?GraphPayload => $this->payloads->followEgo($personId, $hops, $this->scope(), $redact),
+        );
+
+        if (! $payload instanceof GraphPayload) {
+            abort(404);
+        }
+
+        return $this->respond($request, $payload);
+    }
+
     /**
      * @param  Closure(): ?GraphPayload  $build
      */

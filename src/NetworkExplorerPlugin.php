@@ -11,8 +11,10 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Route;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\Client\FollowingNetworkExplorer as ClientFollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\EntityRelationshipMap;
+use SolutionForest\FilamentNetworkExplorer\Pages\FollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use UnitEnum;
@@ -33,6 +35,8 @@ final class NetworkExplorerPlugin implements Plugin
     private ?bool $entityMap = null;
 
     private ?bool $referralExplorer = null;
+
+    private ?bool $followExplorer = null;
 
     private string|UnitEnum|null $navigationGroup = null;
 
@@ -83,6 +87,12 @@ final class NetworkExplorerPlugin implements Plugin
                 : ReferralNetworkExplorer::class;
         }
 
+        if ($this->hasFollowExplorer()) {
+            $pages[] = $this->isClientView()
+                ? ClientFollowingNetworkExplorer::class
+                : FollowingNetworkExplorer::class;
+        }
+
         if ($pages !== []) {
             $panel->pages($pages);
         }
@@ -97,6 +107,8 @@ final class NetworkExplorerPlugin implements Plugin
                     Route::get('networks/{network}', [GraphController::class, 'network'])->name('networks.show');
                     Route::get('entities/{entity}/attributes', [GraphController::class, 'entityAttributes'])->name('entities.attributes');
                     Route::get('search', [GraphController::class, 'search'])->name('search');
+                    Route::get('follows/overview', [GraphController::class, 'followOverview'])->name('follows.overview');
+                    Route::get('follows/people/{person}/ego', [GraphController::class, 'followEgo'])->name('follows.ego');
                 });
         });
     }
@@ -123,6 +135,13 @@ final class NetworkExplorerPlugin implements Plugin
     public function referralExplorer(bool $enabled = true): static
     {
         $this->referralExplorer = $enabled;
+
+        return $this;
+    }
+
+    public function followExplorer(bool $enabled = true): static
+    {
+        $this->followExplorer = $enabled;
 
         return $this;
     }
@@ -222,6 +241,19 @@ final class NetworkExplorerPlugin implements Plugin
         }
 
         return $this->config->referralExplorerEnabled();
+    }
+
+    public function hasFollowExplorer(): bool
+    {
+        if ($this->followExplorer !== null) {
+            return $this->followExplorer;
+        }
+
+        if ($this->graphs !== null) {
+            return in_array($this->config->followGraph(), $this->graphs, true);
+        }
+
+        return $this->config->followExplorerEnabled();
     }
 
     public function getNavigationGroup(): string|UnitEnum|null

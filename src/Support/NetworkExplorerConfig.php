@@ -26,6 +26,19 @@ final readonly class NetworkExplorerConfig
         return $this->viewEnabled('referral_explorer');
     }
 
+    public function followExplorerEnabled(): bool
+    {
+        $views = $this->value('views', []);
+
+        if (! is_array($views)) {
+            return false;
+        }
+
+        $enabled = $views['follow_explorer'] ?? false;
+
+        return is_bool($enabled) ? $enabled : false;
+    }
+
     /**
      * @return list<string>
      */
@@ -167,7 +180,55 @@ final readonly class NetworkExplorerConfig
             graphNetworks: $this->tableName($tables, 'graph_networks', $defaults->graphNetworks),
             graphMeta: $this->tableName($tables, 'graph_meta', $defaults->graphMeta),
             graphInsights: $this->tableName($tables, 'graph_insights', $defaults->graphInsights),
+            graphEdges: $this->tableName($tables, 'graph_edges', $defaults->graphEdges),
+            graphDirectedNodes: $this->tableName($tables, 'graph_directed_nodes', $defaults->graphDirectedNodes),
+            graphCommunities: $this->tableName($tables, 'graph_communities', $defaults->graphCommunities),
         );
+    }
+
+    /**
+     * The graph the following explorer reads.
+     */
+    public function followGraph(): string
+    {
+        return $this->toString($this->value('follow_graph', 'follows'), 'follows');
+    }
+
+    public function followEgoHops(): int
+    {
+        return max(1, $this->toInt($this->value('follow.ego.hops', 2), 2));
+    }
+
+    public function followEgoFanout(): int
+    {
+        return max(1, $this->toInt($this->value('follow.ego.fanout', 50), 50));
+    }
+
+    public function followGrowthWindowDays(): int
+    {
+        return max(1, $this->toInt($this->value('follow.insights.growth_window_days', 7), 7));
+    }
+
+    public function followSpamMinFollowing(): int
+    {
+        return max(1, $this->toInt($this->value('follow.insights.spam_min_following', 20), 20));
+    }
+
+    public function followSpamMaxFollowBackRate(): float
+    {
+        $value = $this->value('follow.insights.spam_max_follow_back_rate', 0.1);
+
+        return is_numeric($value) ? max(0.0, min(1.0, (float) $value)) : 0.1;
+    }
+
+    public function followMaxRingSize(): int
+    {
+        return max(3, $this->toInt($this->value('follow.insights.max_ring_size', 8), 8));
+    }
+
+    public function followCommunityMembers(): int
+    {
+        return max(1, $this->toInt($this->value('follow.community_members', 6), 6));
     }
 
     private function viewEnabled(string $view): bool

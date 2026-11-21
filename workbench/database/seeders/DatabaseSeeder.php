@@ -21,5 +21,6 @@ final class DatabaseSeeder extends Seeder
         );
 
         app(ShowcaseGraphSeeder::class)->run();
+        app(FollowGraphSeeder::class)->run();
     }
 }

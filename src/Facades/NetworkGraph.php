@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Facades;
 
 use Illuminate\Support\Facades\Facade;
+use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
@@ -34,6 +35,7 @@ use SolutionForest\FilamentNetworkExplorer\Graph\TreeGraphBuilder;
  * @method static string revision(string $graph)
  * @method static string revisionFor(string ...$graphs)
  * @method static ReferralGraphSource referralSource()
+ * @method static FollowGraphSource followSource()
  * @method static GraphRebuildResult rebuild(string $graph, bool $full = false)
  * @method static GraphCache cache()
  *
