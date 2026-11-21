@@ -13,11 +13,13 @@ use SolutionForest\FilamentNetworkExplorer\Http\EndpointUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\InteractsWithNetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\Widgets\Concerns\ReceivesFocus;
 
 final class FollowingNetworkExplorerWidget extends Widget
 {
     use HasJsRenderer;
     use InteractsWithNetworkExplorerPlugin;
+    use ReceivesFocus;
 
     protected static bool $isDiscovered = false;
 
@@ -49,6 +51,7 @@ final class FollowingNetworkExplorerWidget extends Widget
                 'critical' => $plugin->getCriticalSeverityThreshold(),
                 'warning' => $plugin->getWarningSeverityThreshold(),
             ],
+            'focus' => $this->focusConfiguration(),
             'endpoints' => (new EndpointUrls)->forPanel($panel),
         ];
     }

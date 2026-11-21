@@ -30,6 +30,7 @@ function normalise(configuration = {}) {
     return {
         kind: normaliseKind(configuration.kind),
         mode: configuration.mode ?? 'admin',
+        focus: typeof configuration.focus === 'string' && configuration.focus !== '' ? configuration.focus : null,
         redactIdentifiers: configuration.redact_identifiers === true,
         thresholds: {
             shared: Number(thresholds.shared_attributes ?? 2),
@@ -106,6 +107,7 @@ export default function mount({ host, props }) {
     let mediaQuery = null
     let onMotionChange = null
     let entityController = null
+    let focusOpened = false
     let reducedMotion = prefersReducedMotion()
     const usesWebGL = isWebGLAvailable()
 
@@ -788,6 +790,25 @@ export default function mount({ host, props }) {
         }
     }
 
+    // Opens the deep-linked network, person or group once, after the first overview load.
+    function openFocus() {
+        const focus = configuration.focus
+
+        if (!focus || focusOpened) {
+            return
+        }
+
+        focusOpened = true
+
+        if (configuration.kind === 'referral-explorer') {
+            void selectNetwork({ id: focus })
+        } else if (configuration.kind === 'follow-explorer') {
+            void openFollowPerson(focus)
+        } else if (configuration.kind === 'shared-explorer') {
+            void openSharedGroup({ id: focus })
+        }
+    }
+
     async function loadOverview() {
         if (configuration.kind === 'shared-explorer') {
             const sharedUrl = configuration.endpoints.sharedOverview
@@ -804,6 +825,7 @@ export default function mount({ host, props }) {
                 overview = await fetchJson(sharedUrl, controller.signal)
                 status.textContent = ''
                 renderOverview()
+                openFocus()
             } catch (error) {
                 if (error.name === 'AbortError') {
                     return
@@ -831,6 +853,7 @@ export default function mount({ host, props }) {
                 overview = await fetchJson(followUrl, controller.signal)
                 status.textContent = ''
                 renderOverview()
+                openFocus()
             } catch (error) {
                 if (error.name === 'AbortError') {
                     return
@@ -857,6 +880,7 @@ export default function mount({ host, props }) {
             overview = await fetchJson(url, controller.signal)
             status.textContent = ''
             renderOverview()
+            openFocus()
         } catch (error) {
             if (error.name === 'AbortError') {
                 return

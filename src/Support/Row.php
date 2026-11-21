@@ -55,6 +55,18 @@ final class Row
     }
 
     /**
+     * An identifier column that may come back as an integer or a string.
+     *
+     * @param  array<array-key, mixed>  $row
+     */
+    public static function id(array $row, string $key): string
+    {
+        $value = $row[$key] ?? null;
+
+        return is_string($value) || is_int($value) ? (string) $value : '';
+    }
+
+    /**
      * @param  array<array-key, mixed>  $row
      * @return list<string>
      */

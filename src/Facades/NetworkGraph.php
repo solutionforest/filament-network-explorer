@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Facades;
 
 use Illuminate\Support\Facades\Facade;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityBuilder;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityDefinition;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityReport;
 use SolutionForest\FilamentNetworkExplorer\Contracts\FollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
@@ -16,6 +19,7 @@ use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Graph\SharedGraphBuilder;
 use SolutionForest\FilamentNetworkExplorer\Graph\TreeGraphBuilder;
+use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 
 /**
  * Public registration API for network graphs.
@@ -38,6 +42,11 @@ use SolutionForest\FilamentNetworkExplorer\Graph\TreeGraphBuilder;
  * @method static FollowGraphSource followSource()
  * @method static GraphRebuildResult rebuild(string $graph, bool $full = false)
  * @method static GraphCache cache()
+ * @method static ActivityBuilder activity(string $name)
+ * @method static bool hasActivity(string $name)
+ * @method static list<ActivityDefinition> activities()
+ * @method static ActivityReport activityReport(string $name, int $years = 5, ?string $actor = null, int $limit = 10)
+ * @method static QuickLook|null quickLook(string $graph, string $node, int $limit = 12)
  *
  * @see GraphManager
  */
