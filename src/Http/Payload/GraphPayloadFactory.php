@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Http\Payload;
 
-use Filament\Facades\Filament;
-use Illuminate\Database\Eloquent\Model;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
@@ -19,7 +17,6 @@ use SolutionForest\FilamentNetworkExplorer\Data\ReferralNetworkSummary;
 use SolutionForest\FilamentNetworkExplorer\Data\ReferralNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
-use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
  * Builds the JSON read models served to the browser.
@@ -35,7 +32,6 @@ final class GraphPayloadFactory
         private readonly EntityGraphSource $entities,
         private readonly ReferralGraphSource $referrals,
         private readonly GraphSearch $search,
-        private readonly NetworkExplorerConfig $config,
         private readonly ClientIdCodec $codec,
     ) {}
 
@@ -48,9 +44,8 @@ final class GraphPayloadFactory
         ]));
     }
 
-    public function overview(bool $redact): GraphPayload
+    public function overview(GraphScope $scope, bool $redact): GraphPayload
     {
-        $scope = $this->scope();
         $clusters = [];
         $entityTotal = 0;
         $attributeTotal = 0;
@@ -93,9 +88,9 @@ final class GraphPayloadFactory
         return $this->payload($data);
     }
 
-    public function cluster(string $clusterId, bool $redact): ?GraphPayload
+    public function cluster(string $clusterId, GraphScope $scope, bool $redact): ?GraphPayload
     {
-        $cluster = $this->entities->cluster($clusterId, $this->scope());
+        $cluster = $this->entities->cluster($clusterId, $scope);
 
         if (! $cluster instanceof EntityCluster) {
             return null;
@@ -110,9 +105,9 @@ final class GraphPayloadFactory
         return $this->payload($data);
     }
 
-    public function network(string $networkId, bool $redact): ?GraphPayload
+    public function network(string $networkId, GraphScope $scope, bool $redact): ?GraphPayload
     {
-        $network = $this->referrals->network($networkId, $this->scope());
+        $network = $this->referrals->network($networkId, $scope);
 
         if (! $network instanceof ReferralNetwork) {
             return null;
@@ -419,18 +414,6 @@ final class GraphPayloadFactory
         }
 
         return $redacted;
-    }
-
-    private function scope(): GraphScope
-    {
-        $tenant = Filament::getTenant();
-        $tenantKey = $tenant instanceof Model ? $tenant->getKey() : null;
-        $tenantId = is_int($tenantKey) || is_string($tenantKey) ? (string) $tenantKey : null;
-
-        return new GraphScope(
-            tenantId: $tenantId,
-            limit: $this->config->maxNodesPerView(),
-        );
     }
 
     private function redactId(string $id, bool $redact): string

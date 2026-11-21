@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer\Facades;
+
+use Illuminate\Support\Facades\Facade;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
+use SolutionForest\FilamentNetworkExplorer\Graph\CustomGraphBuilder;
+use SolutionForest\FilamentNetworkExplorer\Graph\DirectedGraphBuilder;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
+use SolutionForest\FilamentNetworkExplorer\Graph\SharedGraphBuilder;
+use SolutionForest\FilamentNetworkExplorer\Graph\TreeGraphBuilder;
+
+/**
+ * Public registration API for network graphs.
+ *
+ * @method static TreeGraphBuilder tree(string $name)
+ * @method static DirectedGraphBuilder directed(string $name)
+ * @method static SharedGraphBuilder shared(string $name)
+ * @method static CustomGraphBuilder define(string $kind, string $name)
+ * @method static void extend(string $kind, \Closure(GraphDefinition): GraphSource $factory)
+ * @method static void registerSource(string $graph, GraphSource $source)
+ * @method static void register(GraphDefinition $definition)
+ * @method static bool has(string $name)
+ * @method static GraphDefinition get(string $name)
+ * @method static list<GraphDefinition> all()
+ * @method static list<string> names()
+ * @method static GraphSource source(string $graph)
+ * @method static string revision(string $graph)
+ * @method static string revisionFor(string ...$graphs)
+ * @method static GraphRebuildResult rebuild(string $graph)
+ * @method static GraphCache cache()
+ *
+ * @see GraphManager
+ */
+final class NetworkGraph extends Facade
+{
+    protected static function getFacadeAccessor(): string
+    {
+        return GraphManager::class;
+    }
+}

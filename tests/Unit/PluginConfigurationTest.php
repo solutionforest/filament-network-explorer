@@ -109,3 +109,20 @@ it('falls back to the package config values', function (): void {
         ->and($plugin->hasEntityMap())->toBeFalse()
         ->and($plugin->getCacheTtl())->toBe(45);
 });
+
+it('restricts the registered pages to the named graphs', function (): void {
+    $panel = Panel::make()->id('admin');
+    $plugin = NetworkExplorerPlugin::make()->graphs(['referrals']);
+    $panel->plugin($plugin);
+
+    expect($plugin->getGraphs())->toBe(['referrals'])
+        ->and($plugin->hasReferralExplorer())->toBeTrue()
+        ->and($plugin->hasEntityMap())->toBeFalse()
+        ->and($panel->getPages())->toContain(ReferralNetworkExplorer::class)
+        ->not->toContain(EntityRelationshipMap::class);
+});
+
+it('lists the bundled graphs from configuration by default', function (): void {
+    expect(NetworkExplorerPlugin::make()->getGraphs())
+        ->toBe(['referrals', 'shared-attributes']);
+});

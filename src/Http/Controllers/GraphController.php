@@ -11,7 +11,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Http\Payload\GraphPayloadFactory;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
@@ -25,13 +28,18 @@ final class GraphController
         private readonly GraphCache $cache,
         private readonly NetworkExplorerConfig $config,
         private readonly ClientIdCodec $codec,
+        private readonly GraphManager $graphs,
     ) {}
 
     public function overview(Request $request): Response
     {
         $this->authorizeRequest();
 
-        $payload = $this->resolve('overview', fn (): GraphPayload => $this->payloads->overview($this->redact()));
+        $scope = $this->scope();
+        $payload = $this->resolve(
+            $this->cacheKey('overview', 'overview', $this->graphs->revisionFor('referrals', 'shared-attributes')),
+            fn (): GraphPayload => $this->payloads->overview($scope, $this->redact()),
+        );
 
         if (! $payload instanceof GraphPayload) {
             abort(404);
@@ -45,6 +53,7 @@ final class GraphController
         $this->authorizeRequest();
 
         $redact = $this->redact();
+        $scope = $this->scope();
         $clusterId = $cluster;
 
         if ($redact) {
@@ -58,8 +67,8 @@ final class GraphController
         }
 
         $payload = $this->resolve(
-            'cluster:'.$clusterId,
-            fn (): ?GraphPayload => $this->payloads->cluster($clusterId, $redact),
+            $this->cacheKey('shared-attributes', 'cluster:'.$clusterId, $this->graphs->revision('shared-attributes')),
+            fn (): ?GraphPayload => $this->payloads->cluster($clusterId, $scope, $redact),
         );
 
         if (! $payload instanceof GraphPayload) {
@@ -73,9 +82,10 @@ final class GraphController
     {
         $this->authorizeRequest();
 
+        $scope = $this->scope();
         $payload = $this->resolve(
-            'network:'.$network,
-            fn (): ?GraphPayload => $this->payloads->network($network, $this->redact()),
+            $this->cacheKey('referrals', 'network:'.$network, $this->graphs->revision('referrals')),
+            fn (): ?GraphPayload => $this->payloads->network($network, $scope, $this->redact()),
         );
 
         if (! $payload instanceof GraphPayload) {
@@ -103,7 +113,7 @@ final class GraphController
         }
 
         $payload = $this->resolve(
-            'entity-attributes:'.$entityId,
+            $this->cacheKey('shared-attributes', 'entity-attributes:'.$entityId, $this->graphs->revision('shared-attributes')),
             fn (): ?GraphPayload => $this->payloads->entityAttributes($entityId, $redact),
         );
 
@@ -122,7 +132,7 @@ final class GraphController
         $redact = $this->redact();
 
         $payload = $this->resolve(
-            'search:'.md5($query),
+            $this->cacheKey('search', 'search:'.md5($query), $this->payloads->revision()),
             fn (): GraphPayload => $this->payloads->search($query, $redact),
         );
 
@@ -136,13 +146,9 @@ final class GraphController
     /**
      * @param  Closure(): ?GraphPayload  $build
      */
-    private function resolve(string $key, Closure $build): ?GraphPayload
+    private function resolve(GraphCacheKey $key, Closure $build): ?GraphPayload
     {
-        $panel = $this->panel();
-        $plugin = $this->plugin();
-        $cacheKey = $this->panelCacheKey($panel).':'.($plugin->isClientView() ? 'client' : 'admin').':'.$key.':'.$this->payloads->revision();
-
-        $cached = $this->cache->get($cacheKey);
+        $cached = $this->cache->get($key);
 
         if ($cached instanceof GraphPayload) {
             return $cached;
@@ -154,7 +160,7 @@ final class GraphController
             return null;
         }
 
-        $this->cache->put($cacheKey, $payload, $plugin->getCacheTtl());
+        $this->cache->put($key, $payload, $this->plugin()->getCacheTtl());
 
         return $payload;
     }
@@ -189,18 +195,42 @@ final class GraphController
         }
     }
 
+    private function cacheKey(string $graph, string $variant, string $revision): GraphCacheKey
+    {
+        return GraphCacheKey::for(
+            graph: $graph,
+            variant: $variant,
+            revision: $revision,
+            panel: $this->panel()->getId(),
+            tenant: $this->tenantKey(),
+        );
+    }
+
+    private function scope(): GraphScope
+    {
+        return new GraphScope(
+            tenantId: $this->tenantKey() === 'none' ? null : $this->tenantKey(),
+            limit: $this->config->maxNodesPerView(),
+        );
+    }
+
+    private function tenantKey(): string
+    {
+        $panel = $this->panel();
+
+        if (! $panel->hasTenancy()) {
+            return 'none';
+        }
+
+        $tenant = Filament::getTenant();
+        $tenantId = $tenant instanceof Model ? $tenant->getKey() : null;
+
+        return is_int($tenantId) || is_string($tenantId) ? (string) $tenantId : 'none';
+    }
+
     private function redact(): bool
     {
         return $this->plugin()->shouldRedactIdentifiers();
-    }
-
-    private function panelCacheKey(Panel $panel): string
-    {
-        $tenant = $panel->hasTenancy() ? Filament::getTenant() : null;
-        $tenantId = $tenant instanceof Model ? $tenant->getKey() : null;
-        $tenantKey = is_int($tenantId) || is_string($tenantId) ? (string) $tenantId : 'none';
-
-        return $panel->getId().':'.$tenantKey;
     }
 
     private function panel(): Panel

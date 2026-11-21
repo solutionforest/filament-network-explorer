@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Support;
 
 use DateTimeInterface;
+use Illuminate\Cache\TaggableStore;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Cache\Store;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 
 /**
  * Laravel-cache backed payload cache.
  *
  * The instance holds only request-scoped dependencies, so it is safe to keep
- * as a singleton under Laravel Octane.
+ * as a singleton under Laravel Octane. Stores that support tags get one tag per
+ * graph, which lets `forgetGraph()` reclaim memory after a rebuild.
  */
 final class CacheGraphCache implements GraphCache
 {
@@ -23,9 +27,9 @@ final class CacheGraphCache implements GraphCache
         private readonly NetworkExplorerConfig $config,
     ) {}
 
-    public function get(string $key): ?GraphPayload
+    public function get(GraphCacheKey $key): ?GraphPayload
     {
-        $cached = $this->repository()->get($this->key($key));
+        $cached = $this->repository($key->graph)->get($this->key($key));
 
         if (! is_array($cached)) {
             return null;
@@ -43,29 +47,57 @@ final class CacheGraphCache implements GraphCache
         return new GraphPayload($revision, $etag, $data);
     }
 
-    public function put(string $key, GraphPayload $payload, DateTimeInterface|int|null $ttl = null): void
+    public function put(GraphCacheKey $key, GraphPayload $payload, DateTimeInterface|int|null $ttl = null): void
     {
-        $this->repository()->put(
+        $this->repository($key->graph)->put(
             $this->key($key),
             $payload->toArray(),
             $ttl ?? $this->config->cacheTtl(),
         );
     }
 
-    public function forget(string $key): void
+    public function forget(GraphCacheKey $key): void
     {
-        $this->repository()->forget($this->key($key));
+        $this->repository($key->graph)->forget($this->key($key));
     }
 
-    private function repository(): Repository
+    public function forgetGraph(string $graph): void
+    {
+        if (! $this->supportsTags()) {
+            return;
+        }
+
+        $this->repository($graph)->flush();
+    }
+
+    public function supportsTags(): bool
+    {
+        return $this->store() instanceof TaggableStore;
+    }
+
+    private function store(): Store
     {
         $store = $this->config->cacheStore();
 
-        return $store === null ? $this->cache->store() : $this->cache->store($store);
+        $repository = $store === null ? $this->cache->store() : $this->cache->store($store);
+
+        return $repository->getStore();
     }
 
-    private function key(string $key): string
+    private function repository(?string $graph = null): Repository
     {
-        return $this->config->cachePrefix().':'.$key;
+        $store = $this->config->cacheStore();
+        $repository = $store === null ? $this->cache->store() : $this->cache->store($store);
+
+        if ($graph !== null && $this->supportsTags()) {
+            return $repository->tags(['graph:'.$graph]);
+        }
+
+        return $repository;
+    }
+
+    private function key(GraphCacheKey $key): string
+    {
+        return $this->config->cachePrefix().':'.$key->toString();
     }
 }

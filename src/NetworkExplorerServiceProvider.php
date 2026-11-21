@@ -8,14 +8,18 @@ use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Foundation\Application;
 use SolutionForest\FilamentNetworkExplorer\Commands\ImportDemoGraphCommand;
+use SolutionForest\FilamentNetworkExplorer\Commands\RebuildGraphCommand;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelEntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelGraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Sources\ReadModelReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\CacheGraphCache;
+use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision as CachedGraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -41,6 +45,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
             ->runsMigrations()
             ->hasCommands([
                 ImportDemoGraphCommand::class,
+                RebuildGraphCommand::class,
             ]);
     }
 
@@ -54,6 +59,13 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
         $this->app->bind(ReferralGraphSource::class, ReadModelReferralGraphSource::class);
         $this->app->bind(GraphSearch::class, ReadModelGraphSearch::class);
         $this->app->bind(GraphCache::class, CacheGraphCache::class);
+        $this->app->bind(GraphRevision::class, CachedGraphRevision::class);
+
+        $this->app->singleton(GraphManager::class, static function (Application $app): GraphManager {
+            return new GraphManager($app);
+        });
+
+        $this->registerGraphs();
     }
 
     public function packageBooted(): void
@@ -64,5 +76,18 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
             ],
             package: self::PACKAGE_NAME,
         );
+    }
+
+    /**
+     * The two bundled explorers stay on the existing read-model adapters. They
+     * are registered here only so the public API, the CLI and the rebuild job
+     * can address them by name.
+     */
+    private function registerGraphs(): void
+    {
+        $manager = $this->app->make(GraphManager::class);
+
+        $manager->tree('referrals')->readModel('referral');
+        $manager->shared('shared-attributes')->readModel('entity');
     }
 }

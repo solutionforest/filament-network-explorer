@@ -7,11 +7,11 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use SolutionForest\FilamentNetworkExplorer\Contracts\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Data\Coordinates;
 use SolutionForest\FilamentNetworkExplorer\Data\EntityNode;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
-use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
@@ -118,7 +118,8 @@ final class ReadModelGraphSearch implements GraphSearch
     {
         $tables = $this->config->tables();
 
-        return $this->revision->forTables(
+        return $this->revision->forGraph(
+            'search',
             $tables->entityClusterMembers,
             $tables->referralStats,
             $tables->referralClosure,
