@@ -61,6 +61,9 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
 
     let nodesMesh = null
     let haloMesh = null
+    let fogDensity = 0.00035
+    const haloOpacity = 0.16
+    let visible = true
     let edgesMesh = null
     let arrowsMesh = null
     let ringMesh = null
@@ -94,7 +97,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
     function applyTheme(dark) {
         const background = new Color(dark ? DARK_BACKGROUND : LIGHT_BACKGROUND)
         scene.background = background
-        scene.fog = new FogExp2(background.getHex(), 0.00035)
+        scene.fog = new FogExp2(background.getHex(), fogDensity)
         if (edgesMesh) {
             edgesMesh.material.opacity = dark ? 0.7 : 0.55
         }
@@ -131,6 +134,11 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         arrowsMesh = null
         ringMesh = null
         baseColours = []
+
+        if (hoveredNode) {
+            onHover?.(null)
+        }
+
         hoveredNode = null
         hoveredInstance = -1
     }
@@ -176,7 +184,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             const haloMaterial = new MeshBasicMaterial({
                 color: 0xef4444,
                 transparent: true,
-                opacity: 0.16,
+                opacity: haloOpacity,
                 depthWrite: false,
                 blending: AdditiveBlending,
             })
@@ -357,6 +365,14 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         orbit.distance = Math.max(fit * 1.15, 120)
         orbit.minDistance = Math.max(20, radius * 0.15)
         orbit.maxDistance = Math.max(orbit.distance * 4, radius * 10)
+
+        // Keep the far side of large graphs readable: exp2 fog fades to ~45%
+        // at one "fog length", so scale density to the camera distance.
+        fogDensity = Math.min(0.00035, 0.9 / (orbit.distance + radius))
+
+        if (scene.fog) {
+            scene.fog.density = fogDensity
+        }
     }
 
     function updateCamera() {
@@ -532,15 +548,27 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             orbit.theta += 0.00035 * delta
         }
 
+        frame = requestAnimationFrame(animate)
+
+        if (!visible) {
+            return
+        }
+
         if (haloMesh && !reducedMotion) {
-            const pulse = 1 + Math.sin(clock.elapsed / 620) * 0.06
-            haloMesh.scale.setScalar(pulse)
+            haloMesh.material.opacity = haloOpacity * (0.75 + Math.sin(clock.elapsed / 620) * 0.25)
         }
 
         updateCamera()
         renderer.render(scene, camera)
-        frame = requestAnimationFrame(animate)
     }
+
+    const intersectionObserver =
+        typeof IntersectionObserver === 'function'
+            ? new IntersectionObserver((entries) => {
+                  visible = entries.some((entry) => entry.isIntersecting)
+              })
+            : null
+    intersectionObserver?.observe(container)
 
     const resizeObserver = new ResizeObserver(() => resize())
     resizeObserver.observe(container)
@@ -557,6 +585,14 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         },
         setAutoRotate(enabled) {
             autoRotate = enabled
+        },
+        setReducedMotion(enabled) {
+            reducedMotion = enabled
+        },
+        resetCamera() {
+            fitCamera()
+            userInteracted = false
+            autoRotate = !reducedMotion
         },
         focusNode(id) {
             const node = (sceneData.nodes ?? []).find((candidate) => candidate.id === id)
@@ -576,6 +612,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             disposed = true
             cancelAnimationFrame(frame)
             resizeObserver.disconnect()
+            intersectionObserver?.disconnect()
             renderer.domElement.removeEventListener('pointerdown', onPointerDown)
             renderer.domElement.removeEventListener('pointermove', onPointerMove)
             renderer.domElement.removeEventListener('pointerup', onPointerUp)
@@ -583,6 +620,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             renderer.domElement.removeEventListener('wheel', onWheel)
             clearScene()
             renderer.dispose()
+            renderer.forceContextLoss()
             renderer.domElement.remove()
         },
     }

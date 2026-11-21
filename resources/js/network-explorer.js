@@ -104,6 +104,8 @@ export default function mount({ host, props }) {
     const CLUSTER_BATCH = 24
     let themeObserver = null
     let mediaQuery = null
+    let onMotionChange = null
+    let entityController = null
     let reducedMotion = prefersReducedMotion()
     const usesWebGL = isWebGLAvailable()
 
@@ -388,10 +390,11 @@ export default function mount({ host, props }) {
             return
         }
 
-        const request = new AbortController()
+        entityController?.abort()
+        entityController = new AbortController()
 
         try {
-            const payload = await fetchJson(url, request.signal)
+            const payload = await fetchJson(url, entityController.signal)
             const entity = payload.entity ?? meta
             renderEntityDetail(
                 {
@@ -601,6 +604,8 @@ export default function mount({ host, props }) {
         renderNetworkCards(cards, overview.referral?.networks ?? [], (network) => {
             selectNetwork(network)
         })
+        controller?.abort()
+        entityController?.abort()
         cards.hidden = false
         stage.hidden = true
         backButton.hidden = true
@@ -918,9 +923,7 @@ export default function mount({ host, props }) {
     }
 
     function resetView() {
-        if (currentScene && renderer) {
-            renderer.update(currentScene)
-        }
+        renderer?.resetCamera()
     }
 
     backButton.addEventListener('click', goBack)
@@ -943,14 +946,15 @@ export default function mount({ host, props }) {
 
     if (typeof window.matchMedia === 'function') {
         mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-        const onChange = (event) => {
+        onMotionChange = (event) => {
             reducedMotion = event.matches
+            renderer?.setReducedMotion(reducedMotion)
         }
 
         if (typeof mediaQuery.addEventListener === 'function') {
-            mediaQuery.addEventListener('change', onChange)
+            mediaQuery.addEventListener('change', onMotionChange)
         } else if (typeof mediaQuery.addListener === 'function') {
-            mediaQuery.addListener(onChange)
+            mediaQuery.addListener(onMotionChange)
         }
     }
 
@@ -972,8 +976,18 @@ export default function mount({ host, props }) {
         destroy() {
             destroyed = true
             controller?.abort()
+            entityController?.abort()
             themeObserver?.disconnect()
             themeObserver = null
+
+            if (mediaQuery && onMotionChange) {
+                if (typeof mediaQuery.removeEventListener === 'function') {
+                    mediaQuery.removeEventListener('change', onMotionChange)
+                } else if (typeof mediaQuery.removeListener === 'function') {
+                    mediaQuery.removeListener(onMotionChange)
+                }
+            }
+
             mediaQuery = null
             renderer?.dispose()
             renderer = null

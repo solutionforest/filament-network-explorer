@@ -139,3 +139,14 @@ test('referral scene skips edges that reference missing nodes and handles empty 
     assert.equal(empty.arrows.length, 0)
     assert.equal(empty.bounds.radius, 1)
 })
+
+test('referral scene handles networks larger than the call-stack argument limit', () => {
+    const count = 200_000
+    const nodes = Array.from({ length: count }, (_, index) => ({ id: `user-${index}`, depth: index % 50 }))
+    const scene = buildReferralScene(
+        { summary: { id: 'network-big', size: count, roots: ['user-0'], max_depth: 0 }, nodes, edges: [] },
+        thresholds,
+    )
+
+    assert.equal(scene.nodes.length, count)
+})

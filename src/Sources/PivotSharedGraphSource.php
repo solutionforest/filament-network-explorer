@@ -307,10 +307,13 @@ final class PivotSharedGraphSource implements GraphSource, SharedGraphSource
                 break;
             }
 
+            // Filter both ends in SQL so the LIMIT only spends the budget on
+            // edges inside the group, not on pairs that leave it.
             $rows = DB::table($this->config->tables()->graphPairs)
                 ->select('node_a', 'node_b', 'weight')
                 ->where('graph', $this->graph->name)
                 ->whereIn('node_a', $slice)
+                ->when(count($ids) <= 2000, static fn ($query) => $query->whereIn('node_b', $ids))
                 ->orderByDesc('weight')
                 ->orderBy('node_a')
                 ->orderBy('node_b')

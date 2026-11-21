@@ -307,6 +307,22 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
         setAutoRotate() {
             // Static projection; nothing to animate.
         },
+        setReducedMotion() {
+            // Static projection; nothing to animate.
+        },
+        resetCamera() {
+            view.fitted = false
+            fit()
+            draw()
+        },
+        setReducedMotion() {
+            // Static projection; nothing to animate.
+        },
+        resetCamera() {
+            view.fitted = false
+            fit()
+            draw()
+        },
         focusNode(id) {
             const node = (sceneData.nodes ?? []).find((candidate) => candidate.id === id)
 

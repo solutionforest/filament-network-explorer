@@ -181,7 +181,7 @@ export function buildReferralScene(payload, thresholds = {}) {
     const knownDepths = depths.filter((depth) => depth !== null)
     const maxDepth = Math.max(
         toNumber(summary.max_depth),
-        knownDepths.length === 0 ? 0 : Math.max(...knownDepths),
+        knownDepths.reduce((max, depth) => (depth > max ? depth : max), 0),
     )
     const spacing = maxDepth > 6 ? 26 : 40
 
