@@ -2,6 +2,22 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.5.1 - 2026-11-21
+
+### Fixed
+
+- The 3D viewer now draws a scene the first time it opens. Before this, a
+  referral network stayed black until "Reset view" was clicked.
+
+### Changed
+
+- README rewritten in plain language, with "how it works" flow charts, new
+  screenshots and an inline GIF walkthrough.
+- The demo app seeds a larger showcase dataset (36 groups, 12 referral
+  networks). Tests still use the small `DemoGraphSeeder`.
+- `npm run docs:capture` records orbit, zoom, search and the detail panel. It
+  writes an MP4 plus a GIF preview instead of a WebM.
+
 ## 0.5.0 - 2026-11-21
 
 ### Changed

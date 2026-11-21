@@ -222,8 +222,6 @@ export default function mount({ host, props }) {
             if (!usesWebGL) {
                 note.textContent = '3D is unavailable in this browser; showing a 2D projection with the same data.'
             }
-
-            return
         }
 
         renderer.update(scene)
