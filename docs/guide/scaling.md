@@ -50,9 +50,8 @@ php benchmarks/generate.php --users=1000000 --follows-per-user=50 \
     --match-players=10000000 --resume
 ```
 
-The command streams rows into the engine's native bulk path — `COPY FROM STDIN`
-on PostgreSQL, `LOAD DATA LOCAL INFILE` on MySQL/MariaDB, batched inserts inside
-a transaction on SQLite — and never uses Eloquent. `--chunk` is the number of
+The command streams rows as multi-row inserts inside large transactions (with
+synchronous writes off on SQLite) and never uses Eloquent. `--chunk` is the number of
 rows per durable commit; a crash loses at most one chunk. Progress is printed
 every chunk, which keeps a long run observable in CI.
 

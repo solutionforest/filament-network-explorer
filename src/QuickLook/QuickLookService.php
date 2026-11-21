@@ -51,7 +51,7 @@ final class QuickLookService
 
         foreach ($this->graphs->activities() as $definition) {
             if (in_array($graph, $definition->graphs, true)) {
-                $activity[] = $this->timeline->report($definition->name, $activityYears, $node);
+                $activity[] = $this->timeline->report($definition, $node, $activityYears);
             }
         }
 

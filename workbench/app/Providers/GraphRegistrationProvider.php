@@ -34,7 +34,6 @@ final class GraphRegistrationProvider extends ServiceProvider
             ->actor('user_id')
             ->item('reward_id')
             ->occurredAt('redeemed_at')
-            ->quantity('quantity')
             ->labels('rewards')
             ->showOn('co-play');
     }

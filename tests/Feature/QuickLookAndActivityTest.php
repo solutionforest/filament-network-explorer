@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -11,15 +12,14 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
+use SolutionForest\FilamentNetworkExplorer\Activity\ActivityTimeline;
 use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
 use SolutionForest\FilamentNetworkExplorer\Http\QuickLookUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
-use SolutionForest\FilamentNetworkExplorer\Pages\ActivityInsights;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookRelation;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Tests\Fixtures\ReferralMember;
 use SolutionForest\FilamentNetworkExplorer\Tests\Fixtures\User;
-use SolutionForest\FilamentNetworkExplorer\Widgets\ActivityTrendWidget;
 use SolutionForest\FilamentNetworkExplorer\Widgets\QuickLookWidget;
 
 uses(RefreshDatabase::class);
@@ -68,7 +68,6 @@ beforeEach(function (): void {
         ->actor('user_id')
         ->item('reward_id')
         ->occurredAt('redeemed_at')
-        ->quantity('quantity')
         ->labels('rewards')
         ->showOn('referrals');
 
@@ -81,44 +80,29 @@ afterEach(function (): void {
     Carbon::setTestNow();
 });
 
-it('counts an activity per year with item labels and totals', function (): void {
-    $report = NetworkGraph::activityReport('reward-redemptions', 3);
-
-    expect($report->years)->toBe([2024, 2025, 2026])
-        ->and($report->total())->toBe(5)
-        ->and($report->totalQuantity())->toBe(6)
-        ->and($report->totals[2026])->toBe(['count' => 2, 'quantity' => 2, 'actors' => 2])
-        ->and($report->items[0])->toMatchArray([
-            'id' => '10',
-            'label' => 'Coffee voucher',
-            'count' => 3,
-            'quantity' => 4,
-            'by_year' => [2024 => 1, 2025 => 1, 2026 => 1],
-        ])
-        ->and($report->items[1]['label'])->toBe('Cinema ticket');
-});
-
-it('reports one actor and folds the tail into other', function (): void {
-    $mine = NetworkGraph::activityReport('reward-redemptions', 3, '1');
-    $top = NetworkGraph::activityReport('reward-redemptions', 5, null, 1);
-
-    expect($mine->total())->toBe(3)
-        ->and($mine->items[0]['by_year'])->toBe([2024 => 1, 2025 => 1, 2026 => 0])
-        ->and($top->items)->toHaveCount(1)
-        ->and($top->otherCount)->toBe(3);
-});
-
-it('serves repeat reports from the cache', function (): void {
-    NetworkGraph::activityReport('reward-redemptions', 3);
+it('counts one user\'s activity per item and year in one query', function (): void {
+    $timeline = app(ActivityTimeline::class);
+    $definition = NetworkGraph::activities()[0];
 
     $queries = 0;
-    DB::listen(function () use (&$queries): void {
-        $queries++;
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries += (int) str_contains($query->sql, 'reward_redemptions" WHERE');
     });
 
-    NetworkGraph::activityReport('reward-redemptions', 3);
+    $report = $timeline->report($definition, '1', 3);
 
-    expect($queries)->toBe(0);
+    expect($queries)->toBe(1)
+        ->and($report->years)->toBe([2024, 2025, 2026])
+        ->and($report->total())->toBe(3)
+        ->and($report->yearTotal(2026))->toBe(1)
+        ->and($report->items[0])->toBe([
+            'id' => '10',
+            'label' => 'Coffee voucher',
+            'by_year' => [2024 => 1, 2025 => 1, 2026 => 0],
+            'count' => 2,
+        ])
+        ->and($report->items[1]['label'])->toBe('Cinema ticket')
+        ->and($timeline->report($definition, '99', 3)->isEmpty())->toBeTrue();
 });
 
 it('builds a tree quick look with parent, children and yearly activity', function (): void {
@@ -195,33 +179,8 @@ it('hides raw ids in the client quick look widget', function (): void {
         ->and($html)->toContain(app(ClientIdCodec::class)->redact('2'));
 });
 
-it('renders the quick look and activity insights pages', function (): void {
+it('renders the quick look page', function (): void {
     $this->get('/admin/network-quick-look')->assertOk()->assertSee('Quick look');
-    $this->get('/admin/network-activity-insights')->assertOk()->assertSee('Coffee voucher');
-    $this->get('/client/network-activity-insights')->assertOk()->assertDontSee('Look up one user');
-});
-
-it('looks up one actor on the activity insights page', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('admin'));
-
-    Livewire::test(ActivityInsights::class)
-        ->set('actor', '3')
-        ->assertSee('Tote bag')
-        ->assertSee('Cinema ticket');
-});
-
-it('charts the top items per year as stacked bars', function (): void {
-    Filament::setCurrentPanel(Filament::getPanel('admin'));
-
-    $widget = Livewire::test(ActivityTrendWidget::class, ['activity' => 'reward-redemptions', 'years' => 3]);
-
-    $widget->assertSee('Reward redemptions per year');
-
-    $data = (fn (): array => $this->getData())->call($widget->instance());
-
-    expect($data['labels'])->toBe(['2024', '2025', '2026'])
-        ->and($data['datasets'][0]['label'])->toBe('Coffee voucher')
-        ->and($data['datasets'][0]['data'])->toBe([1, 1, 1]);
 });
 
 it('builds directed and shared quick looks from the read model', function (): void {
