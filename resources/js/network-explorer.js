@@ -118,7 +118,7 @@ export default function mount({ host, props }) {
     const spacer = el('span', 'network-explorer__spacer')
     toolbar.append(stats, spacer)
 
-    const backButton = el('button', 'network-explorer__button', 'Back to networks')
+    const backButton = el('button', 'network-explorer__button', '← Back to overview')
     backButton.type = 'button'
     backButton.hidden = true
     toolbar.append(backButton)
@@ -177,11 +177,10 @@ export default function mount({ host, props }) {
         : 'WebGL is unavailable — using the 2D canvas fallback.'
 
     function renderConfiguration() {
-        const mode = configuration.mode === 'client' ? 'client' : 'admin'
-        const redaction = configuration.redactIdentifiers ? 'identifiers redacted' : 'full identifiers'
-        const { shared, critical, warning } = configuration.thresholds
+        const { critical, warning } = configuration.thresholds
 
-        badges.textContent = `${mode} · ${redaction} · shared ≥ ${shared} · critical ≥ ${critical} · warning ≥ ${warning}`
+        badges.textContent = configuration.redactIdentifiers ? 'Client view · identifiers are hidden' : ''
+        badges.hidden = !configuration.redactIdentifiers
 
         legendRow.replaceChildren(
             ...(configuration.kind === 'entity-map'
@@ -313,7 +312,10 @@ export default function mount({ host, props }) {
             ]
 
             if ((meta.moreIn ?? 0) > 0 || (meta.moreOut ?? 0) > 0) {
-                lines.push(`+${formatCount(meta.moreIn ?? 0)} more followers · +${formatCount(meta.moreOut ?? 0)} more following`)
+                lines.push([
+                    (meta.moreIn ?? 0) > 0 ? `+${formatCount(meta.moreIn)} more followers` : null,
+                    (meta.moreOut ?? 0) > 0 ? `+${formatCount(meta.moreOut)} more following` : null,
+                ].filter(Boolean).join(' · '))
             }
 
             tooltip.show(node.id, lines, event.clientX, event.clientY)

@@ -192,7 +192,7 @@ export const STYLES = `
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 0.6rem;
-    max-height: clamp(180px, 40vh, 420px);
+    max-height: clamp(240px, 60vh, 640px);
     overflow: auto;
     padding-bottom: 0.25rem;
 }
@@ -208,7 +208,9 @@ export const STYLES = `
     cursor: pointer;
 }
 .network-explorer__card:hover { border-color: var(--ne-accent); }
-.network-explorer__card-title { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; }
+.network-explorer__card-title { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-weight: 600; }
+.network-explorer__card-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.network-explorer__card-title > :last-child { flex-shrink: 0; white-space: nowrap; color: var(--ne-muted); font-weight: 500; }
 .network-explorer__card-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; color: var(--ne-muted); font-size: 0.76rem; margin-top: 0.25rem; }
 .network-explorer__card-members { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
 .network-explorer__card-members .network-explorer__insight-link { min-height: 32px; padding: 0.2rem 0.55rem; border: 1px solid var(--ne-border); border-radius: 999px; background: var(--ne-panel); color: var(--ne-text); font: inherit; cursor: pointer; }
@@ -526,6 +528,7 @@ export function renderNetworkCards(container, networks, onSelect) {
         const top = el('span', 'network-explorer__card-title')
         top.append(el('span', null, `Network ${network.id}`))
         top.append(el('span', null, `${network.size ?? 0} users`))
+        top.firstChild.title = top.firstChild.textContent
 
         const meta = el('span', 'network-explorer__card-meta')
         meta.append(el('span', null, `Max depth ${network.max_depth ?? 0}`))
@@ -688,6 +691,7 @@ export function renderFollowCommunities(container, communities, onSelectPerson) 
         const top = el('span', 'network-explorer__card-title')
         top.append(el('span', null, `Community ${community.id}`))
         top.append(el('span', null, `${number(community.size)} people`))
+        top.firstChild.title = top.firstChild.textContent
 
         const meta = el('span', 'network-explorer__card-meta')
         meta.append(el('span', null, `${number(community.edges)} follows`))
@@ -815,6 +819,7 @@ export function renderSharedGroups(container, groups, onSelect) {
         const top = el('span', 'network-explorer__card-title')
         top.append(el('span', null, `Group ${group.id}`))
         top.append(el('span', null, `${number(group.size)} players`))
+        top.firstChild.title = top.firstChild.textContent
 
         const meta = el('span', 'network-explorer__card-meta')
         meta.append(el('span', null, `${number(group.edges)} pairs`))
