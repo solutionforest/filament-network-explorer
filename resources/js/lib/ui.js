@@ -197,6 +197,9 @@ export const STYLES = `
     padding-bottom: 0.25rem;
 }
 .network-explorer__card {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
     min-height: 44px;
     text-align: left;
     padding: 0.65rem 0.75rem;
@@ -526,7 +529,7 @@ export function renderNetworkCards(container, networks, onSelect) {
         card.type = 'button'
 
         const top = el('span', 'network-explorer__card-title')
-        top.append(el('span', null, `Network ${network.id}`))
+        top.append(el('span', null, String(network.id)))
         top.append(el('span', null, `${network.size ?? 0} users`))
         top.firstChild.title = top.firstChild.textContent
 
@@ -689,7 +692,7 @@ export function renderFollowCommunities(container, communities, onSelectPerson) 
     for (const community of communities) {
         const card = el('div', 'network-explorer__card')
         const top = el('span', 'network-explorer__card-title')
-        top.append(el('span', null, `Community ${community.id}`))
+        top.append(el('span', null, String(community.id)))
         top.append(el('span', null, `${number(community.size)} people`))
         top.firstChild.title = top.firstChild.textContent
 
@@ -817,7 +820,7 @@ export function renderSharedGroups(container, groups, onSelect) {
         card.type = 'button'
 
         const top = el('span', 'network-explorer__card-title')
-        top.append(el('span', null, `Group ${group.id}`))
+        top.append(el('span', null, String(group.id)))
         top.append(el('span', null, `${number(group.size)} players`))
         top.firstChild.title = top.firstChild.textContent
 
