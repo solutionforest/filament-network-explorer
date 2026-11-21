@@ -158,19 +158,28 @@ final class DirectedGraphSource implements FollowGraphSource, GraphSource
         $members = [];
 
         foreach (array_chunk($communityIds, 100) as $slice) {
-            $placeholders = implode(',', array_fill(0, count($slice), '?'));
+            // One LIMIT per community, unioned into a single statement. A
+            // window function over `community_id IN (...)` has to number every
+            // member of those communities (one huge community reads the whole
+            // table) even when it only returns six rows; a bounded scan per
+            // community stops at the limit.
+            $selects = [];
+            $bindings = [];
 
-            $rows = DB::select(
-                'SELECT community_id, node_id, in_degree, out_degree, mutual_count
-                 FROM (
-                     SELECT community_id, node_id, in_degree, out_degree, mutual_count,
-                            ROW_NUMBER() OVER (PARTITION BY community_id ORDER BY in_degree DESC, node_id) AS rn
-                     FROM '.$tables->graphDirectedNodes.'
-                     WHERE graph = ? AND community_id IN ('.$placeholders.')
-                 ) AS ranked
-                 WHERE rn <= ?',
-                [$this->graph->name, ...$slice, $perCommunity],
-            );
+            foreach ($slice as $index => $communityId) {
+                $selects[] = 'SELECT * FROM (
+                    SELECT community_id, node_id, in_degree, out_degree, mutual_count
+                    FROM '.$tables->graphDirectedNodes.'
+                    WHERE graph = ? AND community_id = ?
+                    ORDER BY in_degree DESC
+                    LIMIT ?
+                ) AS community_'.$index;
+                $bindings[] = $this->graph->name;
+                $bindings[] = $communityId;
+                $bindings[] = $perCommunity;
+            }
+
+            $rows = DB::select(implode(' UNION ALL ', $selects), $bindings);
 
             foreach ($rows as $row) {
                 if (! is_object($row)) {
