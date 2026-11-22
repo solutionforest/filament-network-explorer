@@ -86,6 +86,11 @@ function relatedGraphModalHtml(mixed $host): string
     $action = $host->instance()->getMountedAction();
     $content = $action?->getModalContent();
 
+    // The content is rendered here after the simulated Livewire request ended.
+    // Filament 5.12 refuses to mount a child component on a Livewire route
+    // without a live parent, so render it as the fresh render it really is.
+    request()->setRouteResolver(static fn (): ?object => null);
+
     return $content instanceof View ? $content->render() : '';
 }
 

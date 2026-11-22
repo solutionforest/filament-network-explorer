@@ -15,6 +15,7 @@ use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
 use SolutionForest\FilamentNetworkExplorer\Http\RelatedGraphLinks;
 use SolutionForest\FilamentNetworkExplorer\Http\RelatedGraphTarget;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
@@ -72,6 +73,11 @@ class RelatedGraphAction extends Action
             ->visible(fn (): bool => $this->isSupported());
 
         $this->drawer();
+    }
+
+    public function isAuthorized(): bool
+    {
+        return app(Authorization::class)->allows() && parent::isAuthorized();
     }
 
     public function graph(string|Closure $graph): static
@@ -193,7 +199,7 @@ class RelatedGraphAction extends Action
         $plugin = $this->plugin();
         $node = $this->getNodeId();
 
-        if (! $plugin instanceof NetworkExplorerPlugin || $node === null) {
+        if (! $plugin instanceof NetworkExplorerPlugin || $node === null || ! app(Authorization::class)->allows()) {
             return null;
         }
 

@@ -15,6 +15,7 @@ use SolutionForest\FilamentNetworkExplorer\Http\QuickLookUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
@@ -55,6 +56,11 @@ class QuickLookAction extends Action
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close')
             ->modalContent(fn (): View => $this->renderQuickLook());
+    }
+
+    public function isAuthorized(): bool
+    {
+        return app(Authorization::class)->allows() && parent::isAuthorized();
     }
 
     public function graph(string|Closure $graph): static
@@ -109,6 +115,10 @@ class QuickLookAction extends Action
 
     public function getQuickLook(): ?QuickLook
     {
+        if (! app(Authorization::class)->allows()) {
+            return null;
+        }
+
         $node = $this->getNodeId();
         $limit = $this->evaluate($this->relationLimit);
 

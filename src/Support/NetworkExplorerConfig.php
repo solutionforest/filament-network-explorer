@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Support;
 
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Schema;
 
 final class NetworkExplorerConfig
 {
-    /** @var array<string, bool> */
-    private array $tableExistence = [];
-
-    public function __construct(private readonly Container $container) {}
+    /** @var array<string, true> */
+    private array $existingTables = [];
 
     /**
-     * Whether a read-model table exists, memoised for the request.
+     * Whether a read-model table exists.
+     *
+     * Only a positive answer is memoised: this is a singleton, so a cached
+     * "missing" would outlive the migration in an Octane or queue worker.
      *
      * Sources probe tables on every call; without this each probe is a
      * `sqlite_master`/`information_schema` round trip and a single endpoint
@@ -24,7 +25,17 @@ final class NetworkExplorerConfig
      */
     public function hasTable(string $table): bool
     {
-        return $this->tableExistence[$table] ??= Schema::hasTable($table);
+        if (isset($this->existingTables[$table])) {
+            return true;
+        }
+
+        if (! Schema::hasTable($table)) {
+            return false;
+        }
+
+        $this->existingTables[$table] = true;
+
+        return true;
     }
 
     public function clientView(): bool
@@ -383,12 +394,12 @@ final class NetworkExplorerConfig
     }
 
     /**
-     * Resolve the config repository per call so Octane request-scoped config
-     * clones and runtime changes are observed.
+     * Resolve from the current container on every call: Octane serves each
+     * request from a clone of the container that created this singleton.
      */
     private function repository(): Repository
     {
-        return $this->container->make('config');
+        return Container::getInstance()->make('config');
     }
 
     private function toBool(mixed $value, bool $default): bool

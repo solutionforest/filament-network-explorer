@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Container\Container;
 use SolutionForest\FilamentNetworkExplorer\Contracts\EntityGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
@@ -67,4 +68,21 @@ it('degrades gracefully when the read-model tables are absent', function (): voi
         ->and($referrals->leaderboards(10))->toBe(['direct' => [], 'downstream' => []])
         ->and($entities->revision())->toBeString()
         ->and($referrals->revision())->toBeString();
+});
+
+it('reads configuration from the current container, as Octane requires', function (): void {
+    $base = app();
+    $config = app(NetworkExplorerConfig::class);
+    $sandbox = clone $base;
+    $sandbox->instance('config', clone $base->make('config'));
+
+    Container::setInstance($sandbox);
+
+    try {
+        $sandbox->make('config')->set('network-explorer.cache.ttl', 91);
+
+        expect($config->cacheTtl())->toBe(91);
+    } finally {
+        Container::setInstance($base);
+    }
 });
