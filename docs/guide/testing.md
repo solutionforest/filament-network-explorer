@@ -39,7 +39,10 @@ source folder must be added to `phpstan.neon.dist` if it lives outside them.
 Automated tests can't see the 3D picture itself, so before a release, check
 these in a real browser with the demo running:
 
-- [ ] Both pages draw a picture in the admin and client panels.
+- [ ] `npm run docs:capture -- --screenshots` passes. It checks each picture
+      against the API, the viewport and the theme. Then look at the images:
+      it cannot judge whether a layout reads well.
+- [ ] All four explorers draw a picture in the admin and client panels.
 - [ ] Drag rotates, scroll and pinch zoom, hover shows a summary, click opens
       details.
 - [ ] Search finds an item (for example `Pixel`) and opens its details.

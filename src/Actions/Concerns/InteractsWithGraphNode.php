@@ -65,7 +65,7 @@ trait InteractsWithGraphNode
 
     protected function displayId(string $id): string
     {
-        return $id !== '' && $this->redacts() ? app(ClientIdCodec::class)->redact($id) : $id;
+        return $id !== '' && $this->redacts() ? app(ClientIdCodec::class)->label($id) : $id;
     }
 
     protected function redacts(): bool

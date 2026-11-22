@@ -86,6 +86,11 @@ abstract class ExplorerPage extends Page
         return static::getExplorer()?->getTitle(static::isClientPanel()) ?? parent::getTitle();
     }
 
+    public function getSubheading(): string|Htmlable|null
+    {
+        return static::getExplorer()?->getDescription(static::isClientPanel());
+    }
+
     public function getMaxContentWidth(): Width|string|null
     {
         return Width::Full;

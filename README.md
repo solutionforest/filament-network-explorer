@@ -14,9 +14,9 @@ A Filament plugin that shows **how your users, devices and players are
 connected**, as an interactive 3D picture. Use it for fraud checks, abuse
 reviews and community insights.
 
-[![Tutorial: a 2-minute tour of every page](docs/tutorial.gif)](docs/tutorial.mp4)
+[![Tutorial: a tour of every page, at 3x speed](docs/tutorial.gif)](docs/tutorial.mp4)
 
-▶ **[Watch the tutorial video (MP4, 2 minutes)](docs/tutorial.mp4)**
+▶ **[Watch the tutorial video (MP4, 3 minutes)](docs/tutorial.mp4)**. The preview above plays at 3x.
 
 ## What you get
 
@@ -33,13 +33,26 @@ Every page also works in a **client panel**, where ids and details are hidden.
 
 | Referral network | Following network |
 | --- | --- |
-| ![Referral tree: arrows point from inviter to invitee](docs/screenshots/referral-graph-admin.png) | ![One person's network: green lines are mutual follows](docs/screenshots/follow-ego-admin.png) |
+| ![Referral tree: each branch keeps its own slice, arrows point from inviter to invitee](docs/screenshots/referral-graph-admin.png) | ![One person's network: green lines are mutual follows](docs/screenshots/follow-ego-admin.png) |
 | **Relationship map** | **Quick look dialog** |
 | ![Groups of items that share details](docs/screenshots/entity-map-admin.png) | ![Quick look: partners and reward redemptions per year](docs/screenshots/quick-look-dialog-admin.png) |
 | **Co-play group** | **Client view (ids hidden)** |
 | ![Players linked by matches played together](docs/screenshots/shared-group-admin.png) | ![Client view of a referral network](docs/screenshots/referral-graph-client.png) |
 | **Related graph slide-over** | **Follow explorer overview** |
 | ![A table row opening that person's graph in a slide-over](docs/screenshots/related-graph-drawer-admin.png) | ![Follow communities and insights](docs/screenshots/follow-overview-admin.png) |
+| **Dark mode** | **Phone** |
+| ![The referral tree in dark mode](docs/screenshots/referral-graph-dark.png) | <img src="docs/screenshots/shared-group-mobile.png" width="260" alt="A co-play group on a phone"> |
+
+<details>
+<summary>More screens</summary>
+
+| | |
+| --- | --- |
+| ![Entity details next to the map](docs/screenshots/entity-detail-admin.png) | ![Referral networks, biggest first](docs/screenshots/referral-overview-admin.png) |
+| ![Co-play highlights and groups](docs/screenshots/shared-overview-admin.png) | ![Co-play group in a client panel](docs/screenshots/shared-group-client.png) |
+| ![Relationship map in a client panel](docs/screenshots/entity-map-client.png) | ![Following highlights in a client panel](docs/screenshots/follow-overview-client.png) |
+
+</details>
 
 ## How it works
 
@@ -179,7 +192,8 @@ Use a second panel for people who should only see a safe, read-only view:
 NetworkExplorerPlugin::make()->clientView();
 ```
 
-Ids become tokens that can't be reversed. Clicks still work, because each item
+Ids become short labels like `#c04e5f92` that can't be reversed, and a person
+keeps the same label on every screen. Clicks still work, because each item
 carries an encrypted handle that only the server can read.
 
 ## Settings
@@ -194,9 +208,41 @@ carries an encrypted handle that only the server can read.
 | `navigationGroup('Fraud')` | Group the pages in the navigation. |
 | `cacheTtl(300)` | How long answers are cached, in seconds. |
 | `maxNodesPerView(5000)` | The most dots in one picture. |
+| `explorers([...])` | Rename, reorder or add explorers. See [Extending](docs/guide/extending.md). |
+
+Options also take a Closure, as elsewhere in Filament. `clientView()` and
+`graphs()` are the exceptions, because they decide which pages a panel
+registers.
+
+## Make it yours
+
+```php
+use SolutionForest\FilamentNetworkExplorer\Explorers\FollowExplorer;
+
+NetworkExplorerPlugin::make()->explorers([
+    FollowExplorer::make()
+        ->navigationLabel('Fans')
+        ->description('Who follows our creators.')
+        ->visible(fn (): bool => auth()->user()->can('viewFans')),
+]);
+```
+
+A new explorer is one class with a page and a widget: see
+[Extending](docs/guide/extending.md). All wording can be translated, the
+colours follow your panel's primary colour, and every `--ne-*` CSS variable
+can be overridden in your theme.
+
+## Multi-tenant panels
+
+> [!WARNING]
+> The bundled tables and sources do **not** separate tenants: every tenant of a
+> panel sees the same graph. Cache keys and `GraphScope` carry the tenant id,
+> so bind a source that filters by it before using this in a tenant panel. The
+> bundled quick look and search are not tenant-filtered either.
 
 For app-wide defaults, publish the config:
 `php artisan vendor:publish --tag=filament-network-explorer-config`.
+After every upgrade run `php artisan filament:assets` (or `filament:upgrade`).
 
 More detail, including your own data sources, the summary tables and the data
 endpoints, is in the [reference](docs/guide/reference.md).
@@ -211,7 +257,8 @@ vendor/bin/testbench serve --host=127.0.0.1 --port=8123
 
 Open <http://127.0.0.1:8123/admin> (or `/client`). You are signed in
 automatically. With the demo running, `npm run docs:capture` refreshes the
-screenshots and the tutorial video (it needs Playwright and `ffmpeg`).
+screenshots and the tutorial video (it needs Playwright and `ffmpeg`). It
+fails instead of saving a screenshot that disagrees with the API.
 
 ## Development
 

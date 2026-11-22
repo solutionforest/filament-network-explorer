@@ -22,6 +22,20 @@ final class Text
     }
 
     /**
+     * A nested block of translations, for the browser.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function block(string $key): array
+    {
+        $lines = trans(self::NAMESPACE.$key);
+        $fallback = trans(self::NAMESPACE.$key, [], 'en');
+
+        // A partly translated locale keeps English for the lines it lacks.
+        return array_replace_recursive(is_array($fallback) ? $fallback : [], is_array($lines) ? $lines : []);
+    }
+
+    /**
      * A translation when there is one, otherwise the value itself. Custom
      * sources may add labels the package has never heard of.
      */

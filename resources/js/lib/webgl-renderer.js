@@ -5,7 +5,6 @@
 // InstancedMesh of cones. Nothing is created per node or per edge.
 
 import {
-    AdditiveBlending,
     AmbientLight,
     BufferAttribute,
     BufferGeometry,
@@ -47,7 +46,7 @@ export function isWebGLAvailable() {
     }
 }
 
-export function createWebGLRenderer({ container, isDark = false, reducedMotion = false, onHover, onSelect }) {
+export function createWebGLRenderer({ container, isDark = false, reducedMotion = false, onHover, onSelect, onDraw }) {
     const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.domElement.className = 'network-explorer__canvas'
@@ -75,11 +74,16 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
     let userInteracted = false
     let frame = 0
     let disposed = false
+    let fittedDistance = 600
+    const aim = new Vector3()
+    let dirty = true
+    const projected = new Vector3()
 
     const orbit = {
         theta: 0.7,
         phi: 1.15,
         distance: 600,
+        lift: 0,
         target: new Vector3(0, 0, 0),
         minDistance: 20,
         maxDistance: 12000,
@@ -95,12 +99,19 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
     container.append(renderer.domElement)
 
     function applyTheme(dark) {
+        dirty = true
         const background = new Color(dark ? DARK_BACKGROUND : LIGHT_BACKGROUND)
         scene.background = background
         scene.fog = new FogExp2(background.getHex(), fogDensity)
         if (edgesMesh) {
-            edgesMesh.material.opacity = dark ? 0.7 : 0.55
+            edgesMesh.material.opacity = edgeOpacity(dark)
         }
+    }
+
+    function edgeOpacity(dark) {
+        const dense = (sceneData.segments ?? []).length > 150
+
+        return dark ? (dense ? 0.4 : 0.75) : (dense ? 0.38 : 0.7)
     }
 
     function disposeObject(object) {
@@ -109,6 +120,10 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         }
 
         graph.remove(object)
+
+        if (object.isInstancedMesh) {
+            object.dispose()
+        }
 
         if (object.geometry) {
             object.geometry.dispose()
@@ -186,13 +201,12 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
                 transparent: true,
                 opacity: haloOpacity,
                 depthWrite: false,
-                blending: AdditiveBlending,
             })
             const halo = new InstancedMesh(haloGeometry, haloMaterial, halos.length)
 
             halos.forEach((entry, haloIndex) => {
                 position.set(entry.node.x, entry.node.y, entry.node.z)
-                scale.setScalar(entry.node.radius * 2.1)
+                scale.setScalar(entry.node.radius * 1.6)
                 matrix.compose(position, quaternion, scale)
                 halo.setMatrixAt(haloIndex, matrix)
             })
@@ -237,7 +251,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         const material = new LineBasicMaterial({
             vertexColors: true,
             transparent: true,
-            opacity: isDark ? 0.7 : 0.55,
+            opacity: edgeOpacity(isDark),
         })
 
         edgesMesh = new LineSegments(geometry, material)
@@ -269,9 +283,10 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             direction.normalize()
             quaternion.setFromUnitVectors(UP, direction)
 
-            // Sit the arrowhead just before the invitee so it reads as a pointer.
-            position.copy(from).addScaledVector(direction, length * 0.82)
-            const headLength = Math.max(3, Math.min(10, length * 0.12))
+            // The tip touches the target's surface.
+            const radius = arrow.toRadius ?? 0
+            const headLength = Math.min(length * 0.2, Math.max(2, Math.min(radius * (arrows.length > 150 ? 0.4 : 0.65), sceneData.bounds.radius * 0.018)))
+            position.copy(to).addScaledVector(direction, -(radius + headLength / 2))
             scale.set(headLength * 0.42, headLength, headLength * 0.42)
             matrix.compose(position, quaternion, scale)
             mesh.setMatrixAt(index, matrix)
@@ -323,6 +338,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
     }
 
     function applyEmphasis(ringIndex) {
+        dirty = true
         if (!nodesMesh || baseColours.length === 0) {
             return
         }
@@ -353,22 +369,83 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         buildNodes(sceneData.nodes ?? [])
         buildArrows(sceneData.arrows ?? [])
         applyTheme(isDark)
+        userInteracted = false
+        autoRotate = !reducedMotion
+        // The stage may only just have been shown.
+        resize()
         fitCamera()
     }
 
+    /**
+     * The closest distance that shows the whole picture at any rotation, so
+     * auto-rotate never pushes a node out of the frame.
+     */
     function fitCamera() {
         const { center, radius } = sceneData.bounds ?? { center: [0, 0, 0], radius: 1 }
         orbit.target.set(center[0], center[1], center[2])
+        orbit.phi = sceneData.tilt ?? 1
 
-        const halfFov = (camera.fov * Math.PI) / 360
-        const fit = radius / Math.max(0.2, Math.sin(halfFov))
-        orbit.distance = Math.max(fit * 1.15, 120)
-        orbit.minDistance = Math.max(20, radius * 0.15)
-        orbit.maxDistance = Math.max(orbit.distance * 4, radius * 10)
+        const points = []
 
-        // Keep the far side of large graphs readable: exp2 fog fades to ~45%
-        // at one "fog length", so scale density to the camera distance.
-        fogDensity = Math.min(0.00035, 0.9 / (orbit.distance + radius))
+        for (const node of sceneData.nodes ?? []) {
+            points.push([node.x - center[0], node.y - center[1], node.z - center[2], node.radius])
+        }
+
+        for (const ring of sceneData.rings ?? []) {
+            for (let step = 0; step < 8; step++) {
+                const angle = (step / 8) * Math.PI * 2
+
+                points.push([
+                    ring.x - center[0] + Math.cos(angle) * ring.radius,
+                    -center[1],
+                    ring.z - center[2] + Math.sin(angle) * ring.radius,
+                    0,
+                ])
+            }
+        }
+
+        const vertical = Math.tan((camera.fov * Math.PI) / 360)
+        const horizontal = vertical * camera.aspect
+        const sin = Math.sin(orbit.phi)
+        const cos = Math.cos(orbit.phi)
+        // A rotating picture must fit at every angle; a still one only at this one.
+        const turns = autoRotate && !reducedMotion ? 24 : 1
+        let wide = 0
+        let above = -Infinity
+        let below = -Infinity
+
+        // `above` and `below` are the distances needed for the top and bottom
+        // edges. Moving the target up by half their difference balances them.
+        for (let step = 0; step < turns; step++) {
+            const theta = orbit.theta + (step / turns) * Math.PI * 2
+            const sinTheta = Math.sin(theta)
+            const cosTheta = Math.cos(theta)
+
+            for (const [x, y, z, size] of points) {
+                const forward = x * sinTheta + z * cosTheta
+                const towardsCamera = y * cos + forward * sin
+                const across = x * cosTheta - z * sinTheta
+                const up = y * sin - forward * cos
+
+                wide = Math.max(wide, towardsCamera + (Math.abs(across) + size) / horizontal)
+                above = Math.max(above, towardsCamera + (up + size) / vertical)
+                below = Math.max(below, towardsCamera + (size - up) / vertical)
+            }
+        }
+
+        const empty = points.length === 0
+
+        orbit.lift = empty ? 0 : ((above - below) / 2) * vertical
+        const distance = empty ? 0 : Math.max(wide, (above + below) / 2)
+
+        orbit.distance = Math.max(distance * 1.18, 60)
+        fittedDistance = orbit.distance
+        orbit.minDistance = Math.max(20, radius * 0.12)
+        orbit.maxDistance = orbit.distance * 5
+
+        // Very light depth cue: the far side must stay readable.
+        fogDensity = 0.28 / orbit.distance
+        dirty = true
 
         if (scene.fog) {
             scene.fog.density = fogDensity
@@ -377,12 +454,22 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
 
     function updateCamera() {
         const sinPhi = Math.sin(orbit.phi)
-        camera.position.set(
-            orbit.target.x + orbit.distance * sinPhi * Math.sin(orbit.theta),
-            orbit.target.y + orbit.distance * Math.cos(orbit.phi),
-            orbit.target.z + orbit.distance * sinPhi * Math.cos(orbit.theta),
+        const cosPhi = Math.cos(orbit.phi)
+        const sinTheta = Math.sin(orbit.theta)
+        const cosTheta = Math.cos(orbit.theta)
+
+        // `lift` slides the aim along the screen's up axis to centre the picture.
+        aim.set(
+            orbit.target.x - orbit.lift * cosPhi * sinTheta,
+            orbit.target.y + orbit.lift * sinPhi,
+            orbit.target.z - orbit.lift * cosPhi * cosTheta,
         )
-        camera.lookAt(orbit.target)
+        camera.position.set(
+            aim.x + orbit.distance * sinPhi * sinTheta,
+            aim.y + orbit.distance * cosPhi,
+            aim.z + orbit.distance * sinPhi * cosTheta,
+        )
+        camera.lookAt(aim)
     }
 
     function resize() {
@@ -396,6 +483,38 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         renderer.setSize(width, height, false)
         camera.aspect = width / height
         camera.updateProjectionMatrix()
+        dirty = true
+
+        if (!userInteracted) {
+            fitCamera()
+        }
+    }
+
+    function zoomBy(factor) {
+        autoRotate = false
+        userInteracted = true
+        dirty = true
+        orbit.distance = Math.max(orbit.minDistance, Math.min(orbit.maxDistance, orbit.distance * factor))
+    }
+
+    function project(node) {
+        projected.set(node.x, node.y, node.z)
+
+        const distance = camera.position.distanceTo(projected)
+        projected.project(camera)
+
+        if (projected.z > 1 || projected.z < -1) {
+            return null
+        }
+
+        const width = container.clientWidth
+        const height = container.clientHeight
+
+        return {
+            x: ((projected.x + 1) / 2) * width,
+            y: ((1 - projected.y) / 2) * height,
+            radius: (node.radius / (distance * Math.tan((camera.fov * Math.PI) / 360))) * (height / 2),
+        }
     }
 
     function pointerToNdc(event) {
@@ -473,6 +592,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             const distance = Math.hypot(a.x - b.x, a.y - b.y)
 
             if (pinchDistance > 0) {
+                dirty = true
                 orbit.distance *= pinchDistance / Math.max(1, distance)
                 orbit.distance = Math.max(orbit.minDistance, Math.min(orbit.maxDistance, orbit.distance))
             }
@@ -489,6 +609,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             dragState.x = event.clientX
             dragState.y = event.clientY
 
+            dirty = true
             orbit.theta -= dx * 0.005
             orbit.phi = Math.max(0.25, Math.min(Math.PI - 0.25, orbit.phi - dy * 0.005))
             renderer.domElement.style.cursor = 'grabbing'
@@ -510,7 +631,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             renderer.domElement.style.cursor = 'grab'
         }
 
-        if (wasDrag && wasDrag.moved < 6) {
+        if (wasDrag && wasDrag.moved < 6 && event.type !== 'pointercancel') {
             const node = nodeAt(event)
 
             if (node && typeof onSelect === 'function') {
@@ -521,10 +642,11 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
 
     function onWheel(event) {
         event.preventDefault()
-        autoRotate = false
-        userInteracted = true
-        orbit.distance *= event.deltaY > 0 ? 1.08 : 0.92
-        orbit.distance = Math.max(orbit.minDistance, Math.min(orbit.maxDistance, orbit.distance))
+        zoomBy(event.deltaY > 0 ? 1.08 : 0.92)
+    }
+
+    function onPointerLeave() {
+        setHover(null)
     }
 
     renderer.domElement.style.cursor = 'grab'
@@ -532,7 +654,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
     renderer.domElement.addEventListener('pointermove', onPointerMove)
     renderer.domElement.addEventListener('pointerup', onPointerUp)
     renderer.domElement.addEventListener('pointercancel', onPointerUp)
-    renderer.domElement.addEventListener('pointerleave', () => setHover(null))
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave)
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
 
     function animate(now) {
@@ -545,14 +667,20 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         clock.elapsed += delta
 
         if (autoRotate && !reducedMotion && !userInteracted) {
-            orbit.theta += 0.00035 * delta
+            orbit.theta += 0.00012 * delta
+            dirty = true
         }
 
         frame = requestAnimationFrame(animate)
 
-        if (!visible) {
+        const pulsing = Boolean(haloMesh) && !reducedMotion
+
+        // A still picture costs nothing.
+        if (!visible || (!dirty && !pulsing)) {
             return
         }
+
+        dirty = false
 
         if (haloMesh && !reducedMotion) {
             haloMesh.material.opacity = haloOpacity * (0.75 + Math.sin(clock.elapsed / 620) * 0.25)
@@ -560,12 +688,14 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
 
         updateCamera()
         renderer.render(scene, camera)
+        onDraw?.(project)
     }
 
     const intersectionObserver =
         typeof IntersectionObserver === 'function'
             ? new IntersectionObserver((entries) => {
                   visible = entries.some((entry) => entry.isIntersecting)
+                  dirty = true
               })
             : null
     intersectionObserver?.observe(container)
@@ -579,6 +709,13 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
     return {
         update,
         resize,
+        zoomBy,
+        rotateBy(angle) {
+            autoRotate = false
+            userInteracted = true
+            dirty = true
+            orbit.theta += angle
+        },
         setTheme(dark) {
             isDark = dark
             applyTheme(dark)
@@ -588,25 +725,28 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
         },
         setReducedMotion(enabled) {
             reducedMotion = enabled
+            dirty = true
         },
         resetCamera() {
-            fitCamera()
             userInteracted = false
             autoRotate = !reducedMotion
+            fitCamera()
         },
         focusNode(id) {
             const node = (sceneData.nodes ?? []).find((candidate) => candidate.id === id)
 
             if (!node) {
-                return false
+                return null
             }
 
+            dirty = true
             orbit.target.set(node.x, node.y, node.z)
-            orbit.distance = Math.max(orbit.minDistance, node.radius * 9)
+            orbit.lift = 0
+            orbit.distance = Math.max(orbit.minDistance, fittedDistance * 0.35)
             autoRotate = false
             userInteracted = true
 
-            return true
+            return node
         },
         dispose() {
             disposed = true
@@ -618,6 +758,7 @@ export function createWebGLRenderer({ container, isDark = false, reducedMotion =
             renderer.domElement.removeEventListener('pointerup', onPointerUp)
             renderer.domElement.removeEventListener('pointercancel', onPointerUp)
             renderer.domElement.removeEventListener('wheel', onWheel)
+            renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
             clearScene()
             renderer.dispose()
             renderer.forceContextLoss()

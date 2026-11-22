@@ -14,6 +14,7 @@ use SolutionForest\FilamentNetworkExplorer\Http\EndpointUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider;
 use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
+use SolutionForest\FilamentNetworkExplorer\Support\Text;
 use SolutionForest\FilamentNetworkExplorer\Widgets\Concerns\ReceivesFocus;
 
 /**
@@ -65,6 +66,7 @@ abstract class ExplorerWidget extends Widget
                 'warning' => $plugin->getWarningSeverityThreshold(),
             ],
             'focus' => $this->focusConfiguration(),
+            'translations' => Text::block('frontend'),
             'endpoints' => (new EndpointUrls)->forPanel($panel),
         ];
     }

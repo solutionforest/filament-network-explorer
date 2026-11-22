@@ -28,11 +28,45 @@ abstract readonly class Payloads
     {
         $data = ['mode' => $redact ? 'client' : 'admin', 'redact_identifiers' => $redact, ...$data];
 
+        if ($redact) {
+            $labels = $this->handleLabels($data);
+
+            if ($labels !== []) {
+                $data['labels'] = $labels;
+            }
+        }
+
         return new GraphPayload(
             revision: $revision,
             etag: md5(json_encode($data, JSON_THROW_ON_ERROR)),
             data: $data,
         );
+    }
+
+    /**
+     * A short, non-reversible label for each handle in a payload, so a person
+     * reads the same here as in the quick look.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<string, string>
+     */
+    private function handleLabels(array $data): array
+    {
+        $labels = [];
+
+        array_walk_recursive($data, function (mixed $value) use (&$labels): void {
+            if (! is_string($value) || isset($labels[$value]) || ! str_starts_with($value, 'handle-')) {
+                return;
+            }
+
+            $id = $this->codec->resolve($value);
+
+            if ($id !== null) {
+                $labels[$value] = $this->codec->label($id);
+            }
+        });
+
+        return $labels;
     }
 
     /**

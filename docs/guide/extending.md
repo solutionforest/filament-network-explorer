@@ -65,6 +65,37 @@ endpoint must mask ids itself, with `ClientIdCodec`.
 
 `tests/Fixtures/Explorers` holds this example as tested code.
 
+## Reuse the bundled interface
+
+Your renderer does not have to start from zero. The published module exports
+`createExplorer`, which gives you the toolbar, cards, 3D picture, labels, 2D
+fallback and error handling. You describe the data.
+
+```js
+const { createExplorer } = await import('/js/filament-network-explorer/network-explorer.js')
+
+export default createExplorer({
+    id: 'payment-explorer',
+    overviewEndpoint: 'payments', // a key in the widget's `endpoints`
+    legend: ({ t }) => [{ color: '#3b82f6', label: t('legend.person') }],
+    overview: (payload, { label }) => ({
+        stats: [],
+        heading: 'Payers',
+        empty: 'No payments yet.',
+        cards: payload.payers.map((payer) => ({ open: payer.id, title: label(payer.id), value: payer.total })),
+    }),
+    async open(id, ctx) {
+        const scene = await ctx.get('payment', { __ID__: id })
+
+        ctx.scene({ scene, title: ctx.label(id) }) // { nodes, segments, arrows, rings, bounds }
+    },
+})
+```
+
+Override `getRendererConfiguration()` in the widget to add your endpoint URLs.
+The four bundled explorers in `resources/js/lib/explorers` are complete
+examples.
+
 ## Filament conventions
 
 - Setters are fluent and take a value or a Closure. The exceptions are

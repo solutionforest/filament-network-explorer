@@ -1,11 +1,11 @@
 // Canvas 2D fallback used when WebGL is unavailable. It projects the same pure
-// scene data to the plane (top-down for the entity map, side-on for the
-// referral layers) and supports hover, click, pan and zoom.
+// scene data to the plane (top-down, like the 3D view's
+// starting angle) and supports hover, click, pan and zoom.
 
 const DARK_BACKGROUND = '#0b1220'
 const LIGHT_BACKGROUND = '#eef1f6'
 
-export function createCanvas2DRenderer({ container, scene = null, isDark = false, onHover, onSelect }) {
+export function createCanvas2DRenderer({ container, scene = null, isDark = false, onHover, onSelect, onDraw }) {
     const canvas = document.createElement('canvas')
     canvas.className = 'network-explorer__canvas network-explorer__canvas--2d'
     container.append(canvas)
@@ -22,7 +22,8 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
 
     function worldPoint(node) {
         if (sceneData.kind === 'referral') {
-            return { x: node.x, y: node.y }
+            // The radial tree reads from straight above.
+            return { x: node.x, y: -node.z }
         }
 
         // Oblique top-down projection so the sphere has some visible depth.
@@ -90,9 +91,7 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
         canvas.style.height = '100%'
         context.setTransform(ratio, 0, 0, ratio, 0, 0)
 
-        if (!view.fitted) {
-            fit()
-        }
+        fit()
 
         draw()
     }
@@ -195,6 +194,23 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
                 context.stroke()
             }
         }
+
+        onDraw?.((node) => {
+            const point = project(worldPoint(node))
+
+            return { ...point, radius: Math.max(2.5, node.radius * view.scale) }
+        })
+    }
+
+    function zoomBy(factor) {
+        const x = (canvas.clientWidth || 0) / 2
+        const y = (canvas.clientHeight || 0) / 2
+        const scale = Math.max(0.05, Math.min(40, view.scale / factor))
+
+        view.offsetX = x - ((x - view.offsetX) * scale) / view.scale
+        view.offsetY = y - ((y - view.offsetY) * scale) / view.scale
+        view.scale = scale
+        schedule()
     }
 
     function nodeAt(event) {
@@ -258,7 +274,7 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
         dragging = null
         canvas.style.cursor = hovered ? 'pointer' : 'grab'
 
-        if (wasDragging && moved < 6) {
+        if (wasDragging && moved < 6 && event.type !== 'pointercancel') {
             const node = nodeAt(event)
 
             if (node && typeof onSelect === 'function') {
@@ -307,13 +323,9 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
         setAutoRotate() {
             // Static projection; nothing to animate.
         },
-        setReducedMotion() {
-            // Static projection; nothing to animate.
-        },
-        resetCamera() {
-            view.fitted = false
-            fit()
-            draw()
+        zoomBy,
+        rotateBy() {
+            // A flat projection has nothing to rotate.
         },
         setReducedMotion() {
             // Static projection; nothing to animate.
@@ -327,7 +339,7 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
             const node = (sceneData.nodes ?? []).find((candidate) => candidate.id === id)
 
             if (!node) {
-                return false
+                return null
             }
 
             const point = worldPoint(node)
@@ -335,7 +347,7 @@ export function createCanvas2DRenderer({ container, scene = null, isDark = false
             view.offsetY = (canvas.clientHeight || 0) / 2 + point.y * view.scale
             schedule()
 
-            return true
+            return node
         },
         dispose() {
             disposed = true

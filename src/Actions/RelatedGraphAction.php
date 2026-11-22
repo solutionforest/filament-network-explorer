@@ -64,6 +64,7 @@ class RelatedGraphAction extends Action
             ->color('gray')
             ->modalHeading(fn (): string => Text::get('related_graph.heading', ['id' => $this->displayId($this->getNodeId() ?? '')]))
             ->modalWidth(Width::SevenExtraLarge)
+            ->modalAutofocus(false)
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(fn (): string => Text::get('close'))
             ->visible(fn (): bool => $this->isSupported());

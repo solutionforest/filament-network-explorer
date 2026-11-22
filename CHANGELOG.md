@@ -2,6 +2,35 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.13.0 - 2026-11-22
+
+### Changed
+
+- Frontend rewritten as one module per explorer on a shared shell, exported as
+  `createExplorer` for custom explorers.
+- The picture fits the screen at every rotation, with the legend above it, zoom
+  buttons, keyboard controls and names on the main dots.
+- Referral networks are a radial tree, so branches no longer cross.
+- The entity map only draws groups that have loaded.
+- Client panels show one short label per person (`#c04e5f92`) on every screen,
+  instead of long handles.
+- Quick look: "Open full view" is in the dialog footer, and wide tables scroll.
+- Styles are a Filament CSS asset and follow the panel's colours.
+- All browser wording is translatable.
+
+### Fixed
+
+- Search can open an entity whose group is not drawn yet.
+- Failed requests show "Try again" instead of a dead end.
+- The slide-over no longer focuses the id box; the 2D fallback matches the 3D
+  layout; a still picture no longer re-renders every frame.
+
+### Upgrade notes
+
+- Run `php artisan filament:assets`: there is a new CSS asset.
+- Client payloads have a `labels` map. The shape is otherwise unchanged.
+- Republish customised quick look views.
+
 ## 0.12.0 - 2026-11-22
 
 ### Added
