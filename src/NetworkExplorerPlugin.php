@@ -5,21 +5,22 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer;
 
 use BackedEnum;
+use Closure;
 use Filament\Contracts\Plugin;
+use Filament\Facades\Filament;
 use Filament\Panel;
+use Filament\Support\Components\Component;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
+use SolutionForest\FilamentNetworkExplorer\Explorers\EntityMapExplorer;
+use SolutionForest\FilamentNetworkExplorer\Explorers\Explorer;
+use SolutionForest\FilamentNetworkExplorer\Explorers\FollowExplorer;
+use SolutionForest\FilamentNetworkExplorer\Explorers\ReferralExplorer;
+use SolutionForest\FilamentNetworkExplorer\Explorers\SharedExplorer;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\GraphController;
 use SolutionForest\FilamentNetworkExplorer\Http\Controllers\RelatedGraphController;
-use SolutionForest\FilamentNetworkExplorer\Pages\Client\EntityRelationshipMap as ClientEntityRelationshipMap;
-use SolutionForest\FilamentNetworkExplorer\Pages\Client\FollowingNetworkExplorer as ClientFollowingNetworkExplorer;
-use SolutionForest\FilamentNetworkExplorer\Pages\Client\ReferralNetworkExplorer as ClientReferralNetworkExplorer;
-use SolutionForest\FilamentNetworkExplorer\Pages\Client\SharedNetworkExplorer as ClientSharedNetworkExplorer;
-use SolutionForest\FilamentNetworkExplorer\Pages\EntityRelationshipMap;
-use SolutionForest\FilamentNetworkExplorer\Pages\FollowingNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Pages\NetworkQuickLook;
-use SolutionForest\FilamentNetworkExplorer\Pages\ReferralNetworkExplorer;
-use SolutionForest\FilamentNetworkExplorer\Pages\SharedNetworkExplorer;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use UnitEnum;
 
@@ -30,48 +31,75 @@ use UnitEnum;
  * state. Nothing is stored statically, which keeps panel registration and page
  * rendering safe under Laravel Octane.
  */
-final class NetworkExplorerPlugin implements Plugin
+class NetworkExplorerPlugin extends Component implements Plugin
 {
     public const ID = 'filament-network-explorer';
 
-    private ?bool $clientView = null;
+    protected string $evaluationIdentifier = 'plugin';
 
-    private ?bool $entityMap = null;
+    protected ?bool $clientView = null;
 
-    private ?bool $referralExplorer = null;
+    protected bool|Closure $hasQuickLookPage = true;
 
-    private ?bool $followExplorer = null;
+    protected string|UnitEnum|Closure|null $navigationGroup = null;
 
-    private ?bool $sharedExplorer = null;
+    protected string|BackedEnum|Htmlable|Closure|null $navigationIcon = null;
 
-    private bool $quickLookPage = true;
+    protected int|Closure|null $navigationSort = null;
 
-    private string|UnitEnum|null $navigationGroup = null;
+    protected int|Closure|null $cacheTtl = null;
 
-    private string|BackedEnum|Htmlable|null $navigationIcon = null;
+    protected int|Closure|null $sharedAttributeThreshold = null;
 
-    private ?int $navigationSort = null;
-
-    private ?int $cacheTtl = null;
-
-    private ?int $sharedAttributeThreshold = null;
-
-    private ?int $maxNodesPerView = null;
+    protected int|Closure|null $maxNodesPerView = null;
 
     /** @var list<string>|null */
-    private ?array $graphs = null;
+    protected ?array $graphs = null;
 
-    public function __construct(private readonly NetworkExplorerConfig $config) {}
+    /** @var array<string, Explorer> */
+    protected array $explorers = [];
 
-    public static function make(?NetworkExplorerConfig $config = null): static
+    /** @var array<string, bool|Closure> */
+    protected array $explorerVisibility = [];
+
+    final public function __construct(protected readonly NetworkExplorerConfig $config)
     {
-        if (! $config instanceof NetworkExplorerConfig) {
-            /** @var NetworkExplorerConfig $resolved */
-            $resolved = app(NetworkExplorerConfig::class);
-            $config = $resolved;
+        $this->explorers([
+            EntityMapExplorer::class,
+            ReferralExplorer::class,
+            FollowExplorer::class,
+            SharedExplorer::class,
+        ]);
+    }
+
+    public static function make(): static
+    {
+        return (new static(app(NetworkExplorerConfig::class)))->configure();
+    }
+
+    /**
+     * The plugin of the current panel.
+     */
+    public static function get(): static
+    {
+        return static::current()
+            ?? throw new InvalidArgumentException('The current panel does not use the network explorer plugin.');
+    }
+
+    /**
+     * The plugin of the current panel, or null when that panel does not use it.
+     */
+    public static function current(): ?static
+    {
+        $panel = Filament::getCurrentPanel();
+
+        if (! $panel instanceof Panel || ! $panel->hasPlugin(self::ID)) {
+            return null;
         }
 
-        return new self($config);
+        $plugin = $panel->getPlugin(self::ID);
+
+        return $plugin instanceof static ? $plugin : null;
     }
 
     public function getId(): string
@@ -82,32 +110,16 @@ final class NetworkExplorerPlugin implements Plugin
     public function register(Panel $panel): void
     {
         $pages = [];
+        $hasQuickLook = false;
 
-        if ($this->hasEntityMap()) {
-            $pages[] = $this->isClientView()
-                ? ClientEntityRelationshipMap::class
-                : EntityRelationshipMap::class;
+        foreach ($this->explorers as $explorer) {
+            if ($this->shouldRegisterExplorer($explorer)) {
+                $pages[] = $explorer->getPage($this->isClientView());
+                $hasQuickLook = $hasQuickLook || $explorer->getKind() !== null;
+            }
         }
 
-        if ($this->hasReferralExplorer()) {
-            $pages[] = $this->isClientView()
-                ? ClientReferralNetworkExplorer::class
-                : ReferralNetworkExplorer::class;
-        }
-
-        if ($this->hasFollowExplorer()) {
-            $pages[] = $this->isClientView()
-                ? ClientFollowingNetworkExplorer::class
-                : FollowingNetworkExplorer::class;
-        }
-
-        if ($this->hasSharedExplorer()) {
-            $pages[] = $this->isClientView()
-                ? ClientSharedNetworkExplorer::class
-                : SharedNetworkExplorer::class;
-        }
-
-        if ($this->quickLookPage && ($this->hasReferralExplorer() || $this->hasFollowExplorer() || $this->hasSharedExplorer())) {
+        if ($hasQuickLook && ($this->hasQuickLookPage instanceof Closure || $this->hasQuickLookPage)) {
             $pages[] = NetworkQuickLook::class;
         }
 
@@ -143,91 +155,158 @@ final class NetworkExplorerPlugin implements Plugin
     }
 
     /**
-     * The quick look page: pick a node and see its nearest relationships.
+     * Add explorers, or replace a bundled one by registering the same id.
+     *
+     * @param  array<Explorer|class-string<Explorer>>  $explorers
      */
-    public function quickLookPage(bool $enabled = true): static
+    public function explorers(array $explorers): static
     {
-        $this->quickLookPage = $enabled;
+        foreach ($explorers as $explorer) {
+            $explorer = is_string($explorer) ? $explorer::make() : $explorer;
+
+            $this->explorers[$explorer->getId()] = $explorer;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return array<string, Explorer>
+     */
+    public function getExplorers(): array
+    {
+        return $this->explorers;
+    }
+
+    public function getExplorer(string $id): ?Explorer
+    {
+        return $this->explorers[$id] ?? null;
+    }
+
+    /**
+     * @return list<Explorer>
+     */
+    public function getEnabledExplorers(): array
+    {
+        return array_values(array_filter(
+            $this->explorers,
+            fn (Explorer $explorer): bool => $this->isExplorerEnabled($explorer->getId()),
+        ));
+    }
+
+    public function isExplorerEnabled(string $id): bool
+    {
+        $explorer = $this->getExplorer($id);
+
+        if (! $explorer instanceof Explorer) {
+            return false;
+        }
+
+        $visibility = $this->explorerVisibility[$id] ?? $explorer->getVisibility();
+
+        if ($visibility !== null) {
+            return (bool) $this->evaluate($visibility);
+        }
+
+        if ($this->graphs !== null) {
+            return array_intersect($explorer->getGraphAliases(), $this->graphs) !== [];
+        }
+
+        return $explorer->isEnabledByDefault();
+    }
+
+    /**
+     * Show the quick look page: pick a node and see its nearest relationships.
+     */
+    public function quickLookPage(bool|Closure $condition = true): static
+    {
+        $this->hasQuickLookPage = $condition;
 
         return $this;
     }
 
     public function hasQuickLookPage(): bool
     {
-        return $this->quickLookPage;
+        return (bool) $this->evaluate($this->hasQuickLookPage);
     }
 
-    public function clientView(bool $enabled = true): static
+    /**
+     * This picks the page classes when the panel is registered, so it cannot
+     * be a Closure. Use a second panel for a second audience.
+     */
+    public function clientView(bool $condition = true): static
     {
-        $this->clientView = $enabled;
+        $this->clientView = $condition;
 
         return $this;
     }
 
-    public function entityMap(bool $enabled = true): static
+    public function entityMap(bool|Closure $condition = true): static
     {
-        $this->entityMap = $enabled;
+        return $this->explorerVisible(EntityMapExplorer::ID, $condition);
+    }
+
+    public function referralExplorer(bool|Closure $condition = true): static
+    {
+        return $this->explorerVisible(ReferralExplorer::ID, $condition);
+    }
+
+    public function followExplorer(bool|Closure $condition = true): static
+    {
+        return $this->explorerVisible(FollowExplorer::ID, $condition);
+    }
+
+    public function sharedExplorer(bool|Closure $condition = true): static
+    {
+        return $this->explorerVisible(SharedExplorer::ID, $condition);
+    }
+
+    /**
+     * A Closure is evaluated per request, so it can look at the current user.
+     */
+    public function explorerVisible(string $id, bool|Closure $condition = true): static
+    {
+        $this->explorerVisibility[$id] = $condition;
 
         return $this;
     }
 
-    public function referralExplorer(bool $enabled = true): static
-    {
-        $this->referralExplorer = $enabled;
-
-        return $this;
-    }
-
-    public function followExplorer(bool $enabled = true): static
-    {
-        $this->followExplorer = $enabled;
-
-        return $this;
-    }
-
-    public function sharedExplorer(bool $enabled = true): static
-    {
-        $this->sharedExplorer = $enabled;
-
-        return $this;
-    }
-
-    public function navigationGroup(string|UnitEnum|null $group): static
+    public function navigationGroup(string|UnitEnum|Closure|null $group): static
     {
         $this->navigationGroup = $group;
 
         return $this;
     }
 
-    public function navigationIcon(string|BackedEnum|Htmlable|null $icon): static
+    public function navigationIcon(string|BackedEnum|Htmlable|Closure|null $icon): static
     {
         $this->navigationIcon = $icon;
 
         return $this;
     }
 
-    public function navigationSort(?int $sort): static
+    public function navigationSort(int|Closure|null $sort): static
     {
         $this->navigationSort = $sort;
 
         return $this;
     }
 
-    public function cacheTtl(int $seconds): static
+    public function cacheTtl(int|Closure $seconds): static
     {
         $this->cacheTtl = $seconds;
 
         return $this;
     }
 
-    public function sharedAttributeThreshold(int $threshold): static
+    public function sharedAttributeThreshold(int|Closure $threshold): static
     {
         $this->sharedAttributeThreshold = $threshold;
 
         return $this;
     }
 
-    public function maxNodesPerView(int $maxNodes): static
+    public function maxNodesPerView(int|Closure $maxNodes): static
     {
         $this->maxNodesPerView = $maxNodes;
 
@@ -235,11 +314,7 @@ final class NetworkExplorerPlugin implements Plugin
     }
 
     /**
-     * Restrict this panel to the named graphs.
-     *
-     * The bundled names are `referrals` (tree) and `shared-attributes`
-     * (shared). Other names are accepted for forward compatibility; the
-     * bundled pages ignore them until a custom page is registered.
+     * Show only the explorers that read these graphs.
      *
      * @param  list<string>  $graphs
      */
@@ -265,84 +340,56 @@ final class NetworkExplorerPlugin implements Plugin
 
     public function hasEntityMap(): bool
     {
-        if ($this->entityMap !== null) {
-            return $this->entityMap;
-        }
-
-        if ($this->graphs !== null) {
-            return in_array('shared-attributes', $this->graphs, true);
-        }
-
-        return $this->config->entityMapEnabled();
+        return $this->isExplorerEnabled(EntityMapExplorer::ID);
     }
 
     public function hasReferralExplorer(): bool
     {
-        if ($this->referralExplorer !== null) {
-            return $this->referralExplorer;
-        }
-
-        if ($this->graphs !== null) {
-            return in_array('referrals', $this->graphs, true);
-        }
-
-        return $this->config->referralExplorerEnabled();
+        return $this->isExplorerEnabled(ReferralExplorer::ID);
     }
 
     public function hasFollowExplorer(): bool
     {
-        if ($this->followExplorer !== null) {
-            return $this->followExplorer;
-        }
-
-        if ($this->graphs !== null) {
-            return in_array($this->config->followGraph(), $this->graphs, true);
-        }
-
-        return $this->config->followExplorerEnabled();
+        return $this->isExplorerEnabled(FollowExplorer::ID);
     }
 
     public function hasSharedExplorer(): bool
     {
-        if ($this->sharedExplorer !== null) {
-            return $this->sharedExplorer;
-        }
-
-        if ($this->graphs !== null) {
-            return in_array($this->config->sharedGraph(), $this->graphs, true);
-        }
-
-        return $this->config->sharedExplorerEnabled();
+        return $this->isExplorerEnabled(SharedExplorer::ID);
     }
 
     public function getNavigationGroup(): string|UnitEnum|null
     {
-        return $this->navigationGroup;
+        $group = $this->evaluate($this->navigationGroup);
+
+        return is_string($group) || $group instanceof UnitEnum ? $group : null;
     }
 
     public function getNavigationIcon(): string|BackedEnum|Htmlable|null
     {
-        return $this->navigationIcon;
+        $icon = $this->evaluate($this->navigationIcon);
+
+        return is_string($icon) || $icon instanceof BackedEnum || $icon instanceof Htmlable ? $icon : null;
     }
 
     public function getNavigationSort(): ?int
     {
-        return $this->navigationSort;
+        return $this->evaluateInteger($this->navigationSort);
     }
 
     public function getCacheTtl(): int
     {
-        return $this->cacheTtl ?? $this->config->cacheTtl();
+        return $this->evaluateInteger($this->cacheTtl) ?? $this->config->cacheTtl();
     }
 
     public function getSharedAttributeThreshold(): int
     {
-        return $this->sharedAttributeThreshold ?? $this->config->sharedAttributeThreshold();
+        return $this->evaluateInteger($this->sharedAttributeThreshold) ?? $this->config->sharedAttributeThreshold();
     }
 
     public function getMaxNodesPerView(): int
     {
-        return $this->maxNodesPerView ?? $this->config->maxNodesPerView();
+        return $this->evaluateInteger($this->maxNodesPerView) ?? $this->config->maxNodesPerView();
     }
 
     public function getCriticalSeverityThreshold(): int
@@ -358,5 +405,23 @@ final class NetworkExplorerPlugin implements Plugin
     public function shouldRedactIdentifiers(): bool
     {
         return $this->isClientView() && $this->config->redactIdentifiers();
+    }
+
+    protected function evaluateInteger(int|Closure|null $value): ?int
+    {
+        $evaluated = $this->evaluate($value);
+
+        return is_int($evaluated) ? $evaluated : null;
+    }
+
+    /**
+     * A Closure cannot be evaluated while the panel registers, so its page is
+     * always registered and `canAccess()` decides per request.
+     */
+    protected function shouldRegisterExplorer(Explorer $explorer): bool
+    {
+        $visibility = $this->explorerVisibility[$explorer->getId()] ?? $explorer->getVisibility();
+
+        return $visibility instanceof Closure || $this->isExplorerEnabled($explorer->getId());
     }
 }

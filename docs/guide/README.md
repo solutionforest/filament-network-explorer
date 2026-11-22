@@ -6,6 +6,7 @@ matches your change before opening a pull request.
 | Page | Read it when |
 | --- | --- |
 | [Reference](reference.md) | You need the full graph API, your own tables, or the endpoints. |
+| [Extending](extending.md) | You change or add an explorer. |
 | [Architecture](architecture.md) | You add a class or move code between layers. |
 | [Graph kinds](graph-kinds.md) | You add a graph shape or a graph source. |
 | [Direct mode](direct-mode.md) | You want graphs without the read-model tables, or a source that queries the host live. |
@@ -32,6 +33,7 @@ src/Jobs         queued work
 src/Commands     artisan commands
 src/Facades      the public NetworkGraph facade
 src/Http/Payload JSON builders (no Filament)
+src/Explorers    one class per explorer (UI wiring)
 src/Pages        Filament pages (UI)
 src/Widgets      Filament widgets (UI)
 src/Http         panel routes and controller (UI wiring)

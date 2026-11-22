@@ -13,6 +13,7 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
+use SolutionForest\FilamentNetworkExplorer\Explorers\EntityMapExplorer;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Http\Payload\GraphPayloadFactory;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
@@ -38,110 +39,53 @@ final class GraphController
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap() || $p->hasReferralExplorer());
 
-        $scope = $this->scope();
-        $plugin = $this->plugin();
-        $entities = $plugin->hasEntityMap();
-        $referrals = $plugin->hasReferralExplorer();
+        $entities = $this->plugin()->hasEntityMap();
+        $referrals = $this->plugin()->hasReferralExplorer();
 
-        $payload = $this->resolve(
+        return $this->serve(
+            $request,
             $this->cacheKey($this->config->referralGraph(), 'overview'.$this->viewsSuffix($entities, $referrals), $this->overviewRevision()),
-            fn (): GraphPayload => $this->payloads->overview($scope, $this->redact(), $entities, $referrals),
+            fn (): GraphPayload => $this->payloads->overview($this->scope(), $this->redact(), $entities, $referrals),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function cluster(Request $request, string $cluster): Response
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap());
 
-        $redact = $this->redact();
-        $scope = $this->scope();
-        $clusterId = $cluster;
+        $id = $this->resolveId($cluster);
 
-        if ($redact) {
-            $resolved = $this->codec->resolve($cluster);
-
-            if ($resolved === null) {
-                abort(404);
-            }
-
-            $clusterId = $resolved;
-        }
-
-        $payload = $this->resolve(
-            $this->cacheKey('shared-attributes', 'cluster:'.$clusterId, $this->graphs->revision('shared-attributes')),
-            fn (): ?GraphPayload => $this->payloads->cluster($clusterId, $scope, $redact),
+        return $this->serve(
+            $request,
+            $this->graphKey(EntityMapExplorer::GRAPH, 'cluster:'.$id),
+            fn (): ?GraphPayload => $this->payloads->cluster($id, $this->scope(), $this->redact()),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function network(Request $request, string $network): Response
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasReferralExplorer());
 
-        $redact = $this->redact();
-        $scope = $this->scope();
-        $networkId = $network;
+        $id = $this->resolveId($network);
 
-        if ($redact) {
-            $resolved = $this->codec->resolve($network);
-
-            if ($resolved === null) {
-                abort(404);
-            }
-
-            $networkId = $resolved;
-        }
-
-        $payload = $this->resolve(
-            $this->cacheKey($this->config->referralGraph(), 'network:'.$networkId, $this->graphs->revision($this->config->referralGraph())),
-            fn (): ?GraphPayload => $this->payloads->network($networkId, $scope, $redact),
+        return $this->serve(
+            $request,
+            $this->graphKey($this->config->referralGraph(), 'network:'.$id),
+            fn (): ?GraphPayload => $this->payloads->network($id, $this->scope(), $this->redact()),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function entityAttributes(Request $request, string $entity): Response
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap());
 
-        $redact = $this->redact();
-        $entityId = $entity;
+        $id = $this->resolveId($entity);
 
-        if ($redact) {
-            $resolved = $this->codec->resolve($entity);
-
-            if ($resolved === null) {
-                abort(404);
-            }
-
-            $entityId = $resolved;
-        }
-
-        $payload = $this->resolve(
-            $this->cacheKey('shared-attributes', 'entity-attributes:'.$entityId, $this->graphs->revision('shared-attributes')),
-            fn (): ?GraphPayload => $this->payloads->entityAttributes($entityId, $redact),
+        return $this->serve(
+            $request,
+            $this->graphKey(EntityMapExplorer::GRAPH, 'entity-attributes:'.$id),
+            fn (): ?GraphPayload => $this->payloads->entityAttributes($id, $this->redact()),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function search(Request $request): Response
@@ -155,97 +99,80 @@ final class GraphController
         }
 
         $query = mb_substr(trim($raw), 0, 64);
-        $redact = $this->redact();
-
         $entities = $this->plugin()->hasEntityMap();
         $referrals = $this->plugin()->hasReferralExplorer();
 
-        $payload = $this->resolve(
+        return $this->serve(
+            $request,
             $this->cacheKey('search', 'search:'.md5($query).$this->viewsSuffix($entities, $referrals), $this->payloads->searchRevision()),
-            fn (): GraphPayload => $this->payloads->search($query, $redact, $entities, $referrals),
+            fn (): GraphPayload => $this->payloads->search($query, $this->redact(), $entities, $referrals),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function followOverview(Request $request): Response
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasFollowExplorer());
 
-        $graph = $this->config->followGraph();
+        $graph = $this->registered($this->config->followGraph());
 
-        if (! $this->graphs->has($graph)) {
-            abort(404);
-        }
-
-        $payload = $this->resolve(
-            $this->cacheKey($graph, 'follow-overview', $this->graphs->revision($graph)),
+        return $this->serve(
+            $request,
+            $this->graphKey($graph, 'follow-overview'),
             fn (): GraphPayload => $this->payloads->followOverview($this->scope(), $this->redact()),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function followEgo(Request $request, string $person): Response
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasFollowExplorer());
 
-        $graph = $this->config->followGraph();
-
-        if (! $this->graphs->has($graph)) {
-            abort(404);
-        }
-
-        $redact = $this->redact();
-        $personId = $person;
-
-        if ($redact) {
-            $resolved = $this->codec->resolve($person);
-
-            if ($resolved === null) {
-                abort(404);
-            }
-
-            $personId = $resolved;
-        }
-
+        $graph = $this->registered($this->config->followGraph());
+        $id = $this->resolveId($person);
         $hops = $request->integer('hops');
         $hops = $hops >= 1 ? min($hops, self::MAX_EGO_HOPS) : $this->config->followEgoHops();
 
-        $payload = $this->resolve(
-            $this->cacheKey($graph, 'follow-ego:'.$personId.':'.$hops, $this->graphs->revision($graph)),
-            fn (): ?GraphPayload => $this->payloads->followEgo($personId, $hops, $this->scope(), $redact),
+        return $this->serve(
+            $request,
+            $this->graphKey($graph, 'follow-ego:'.$id.':'.$hops),
+            fn (): ?GraphPayload => $this->payloads->followEgo($id, $hops, $this->scope(), $this->redact()),
         );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
     }
 
     public function sharedOverview(Request $request): Response
     {
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
 
-        $graph = $this->config->sharedGraph();
+        $graph = $this->registered($this->config->sharedGraph());
 
-        if (! $this->graphs->has($graph)) {
-            abort(404);
-        }
-
-        $payload = $this->resolve(
-            $this->cacheKey($graph, 'shared-overview', $this->graphs->revision($graph)),
+        return $this->serve(
+            $request,
+            $this->graphKey($graph, 'shared-overview'),
             fn (): GraphPayload => $this->payloads->sharedOverview($this->scope(), $this->redact()),
         );
+    }
+
+    public function sharedGroup(Request $request, string $group): Response
+    {
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
+
+        $graph = $this->registered($this->config->sharedGraph());
+        $id = $this->resolveId($group);
+
+        return $this->serve(
+            $request,
+            $this->graphKey($graph, 'shared-group:'.$id),
+            fn (): ?GraphPayload => $this->payloads->sharedGroup($id, $this->scope(), $this->redact()),
+        );
+    }
+
+    /**
+     * Answer from the cache or build, then respond with an ETag.
+     *
+     * @param  Closure(): ?GraphPayload  $build
+     */
+    private function serve(Request $request, GraphCacheKey $key, Closure $build): Response
+    {
+        $payload = $this->resolve($key, $build);
 
         if (! $payload instanceof GraphPayload) {
             abort(404);
@@ -254,39 +181,36 @@ final class GraphController
         return $this->respond($request, $payload);
     }
 
-    public function sharedGroup(Request $request, string $group): Response
+    /**
+     * A route id: in client view only a handle is accepted.
+     */
+    private function resolveId(string $value): string
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
+        if (! $this->redact()) {
+            return $value;
+        }
 
-        $graph = $this->config->sharedGraph();
+        $id = $this->codec->resolve($value);
 
+        if ($id === null) {
+            abort(404);
+        }
+
+        return $id;
+    }
+
+    private function registered(string $graph): string
+    {
         if (! $this->graphs->has($graph)) {
             abort(404);
         }
 
-        $redact = $this->redact();
-        $groupId = $group;
+        return $graph;
+    }
 
-        if ($redact) {
-            $resolved = $this->codec->resolve($group);
-
-            if ($resolved === null) {
-                abort(404);
-            }
-
-            $groupId = $resolved;
-        }
-
-        $payload = $this->resolve(
-            $this->cacheKey($graph, 'shared-group:'.$groupId, $this->graphs->revision($graph)),
-            fn (): ?GraphPayload => $this->payloads->sharedGroup($groupId, $this->scope(), $redact),
-        );
-
-        if (! $payload instanceof GraphPayload) {
-            abort(404);
-        }
-
-        return $this->respond($request, $payload);
+    private function graphKey(string $graph, string $variant): GraphCacheKey
+    {
+        return $this->cacheKey($graph, $variant, $this->graphs->revision($graph));
     }
 
     /**
@@ -353,7 +277,7 @@ final class GraphController
     {
         $graphs = [];
 
-        foreach ([$this->config->referralGraph(), 'shared-attributes'] as $name) {
+        foreach ([$this->config->referralGraph(), EntityMapExplorer::GRAPH] as $name) {
             if ($this->graphs->has($name)) {
                 $graphs[] = $name;
             }
@@ -418,12 +342,6 @@ final class GraphController
 
     private function plugin(): NetworkExplorerPlugin
     {
-        $plugin = $this->panel()->getPlugin(NetworkExplorerPlugin::ID);
-
-        if (! $plugin instanceof NetworkExplorerPlugin) {
-            abort(404);
-        }
-
-        return $plugin;
+        return NetworkExplorerPlugin::current() ?? abort(404);
     }
 }

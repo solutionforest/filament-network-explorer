@@ -6,24 +6,23 @@ namespace SolutionForest\FilamentNetworkExplorer\Pages\Concerns;
 
 use BackedEnum;
 use Illuminate\Contracts\Support\Htmlable;
+use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use UnitEnum;
 
 trait HasNetworkExplorerNavigation
 {
-    use InteractsWithNetworkExplorerPlugin;
-
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return static::networkExplorerPlugin()?->getNavigationGroup() ?? parent::getNavigationGroup();
+        return NetworkExplorerPlugin::current()?->getNavigationGroup() ?? parent::getNavigationGroup();
     }
 
     public static function getNavigationIcon(): string|BackedEnum|Htmlable|null
     {
-        return static::networkExplorerPlugin()?->getNavigationIcon() ?? parent::getNavigationIcon();
+        return NetworkExplorerPlugin::current()?->getNavigationIcon() ?? parent::getNavigationIcon();
     }
 
     public static function getNavigationSort(): ?int
     {
-        return static::networkExplorerPlugin()?->getNavigationSort() ?? parent::getNavigationSort();
+        return NetworkExplorerPlugin::current()?->getNavigationSort() ?? parent::getNavigationSort();
     }
 }

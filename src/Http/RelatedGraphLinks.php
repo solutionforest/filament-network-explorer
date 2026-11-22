@@ -6,16 +6,11 @@ namespace SolutionForest\FilamentNetworkExplorer\Http;
 
 use Filament\Facades\Filament;
 use Filament\Panel;
-use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
+use SolutionForest\FilamentNetworkExplorer\Explorers\Explorer;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
-use SolutionForest\FilamentNetworkExplorer\Pages;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
-use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
-use SolutionForest\FilamentNetworkExplorer\Widgets\FollowingNetworkExplorerWidget;
-use SolutionForest\FilamentNetworkExplorer\Widgets\ReferralNetworkExplorerWidget;
-use SolutionForest\FilamentNetworkExplorer\Widgets\SharedNetworkExplorerWidget;
 
 /**
  * Turns a graph name and node id into the explorer page deep link and the
@@ -28,7 +23,6 @@ use SolutionForest\FilamentNetworkExplorer\Widgets\SharedNetworkExplorerWidget;
 final class RelatedGraphLinks
 {
     public function __construct(
-        private readonly NetworkExplorerConfig $config,
         private readonly ClientIdCodec $codec,
         private readonly GraphManager $graphs,
         private readonly QuickLookService $lookups,
@@ -36,16 +30,7 @@ final class RelatedGraphLinks
 
     public function supports(string $graph, NetworkExplorerPlugin $plugin): bool
     {
-        if (! $this->graphs->has($graph)) {
-            return false;
-        }
-
-        return match ($this->graphs->get($graph)->kindName()) {
-            GraphKind::Tree->value => $plugin->hasReferralExplorer() && $graph === $this->config->referralGraph(),
-            GraphKind::Directed->value => $plugin->hasFollowExplorer() && $graph === $this->config->followGraph(),
-            GraphKind::Shared->value => $plugin->hasSharedExplorer() && $graph === $this->config->sharedGraph(),
-            default => false,
-        };
+        return $this->explorerFor($graph, $plugin) instanceof Explorer;
     }
 
     /**
@@ -78,7 +63,7 @@ final class RelatedGraphLinks
             return null;
         }
 
-        return $this->target($graph, $this->graphs->get($graph)->kindName(), $focus, $plugin);
+        return $this->target($graph, $focus, $plugin);
     }
 
     public function targetFromFocus(string $graph, string $kind, string $focus, NetworkExplorerPlugin $plugin): ?RelatedGraphTarget
@@ -87,39 +72,46 @@ final class RelatedGraphLinks
             return null;
         }
 
-        return $this->target($graph, $kind, $focus, $plugin);
+        return $this->target($graph, $focus, $plugin);
     }
 
-    private function target(string $graph, string $kind, string $focus, NetworkExplorerPlugin $plugin): RelatedGraphTarget
+    private function target(string $graph, string $focus, NetworkExplorerPlugin $plugin): ?RelatedGraphTarget
     {
-        $client = $plugin->isClientView();
+        $explorer = $this->explorerFor($graph, $plugin);
 
-        [$page, $widget] = match ($kind) {
-            GraphKind::Directed->value => [
-                $client ? Pages\Client\FollowingNetworkExplorer::class : Pages\FollowingNetworkExplorer::class,
-                FollowingNetworkExplorerWidget::class,
-            ],
-            GraphKind::Shared->value => [
-                $client ? Pages\Client\SharedNetworkExplorer::class : Pages\SharedNetworkExplorer::class,
-                SharedNetworkExplorerWidget::class,
-            ],
-            default => [
-                $client ? Pages\Client\ReferralNetworkExplorer::class : Pages\ReferralNetworkExplorer::class,
-                ReferralNetworkExplorerWidget::class,
-            ],
-        };
+        if (! $explorer instanceof Explorer) {
+            return null;
+        }
 
+        $page = $explorer->getPage($plugin->isClientView());
         $displayFocus = $this->display($focus, $plugin);
 
         return new RelatedGraphTarget(
             graph: $graph,
-            kind: $kind,
+            kind: $this->graphs->get($graph)->kindName(),
             focus: $focus,
             displayFocus: $displayFocus,
             page: $page,
-            widget: $widget,
+            widget: $explorer->getWidget(),
             url: $page::getUrl(['focus' => $displayFocus]),
         );
+    }
+
+    private function explorerFor(string $graph, NetworkExplorerPlugin $plugin): ?Explorer
+    {
+        if (! $this->graphs->has($graph)) {
+            return null;
+        }
+
+        $kind = $this->graphs->get($graph)->kindName();
+
+        foreach ($plugin->getEnabledExplorers() as $explorer) {
+            if ($explorer->getGraph() === $graph && $explorer->getKind() === $kind) {
+                return $explorer;
+            }
+        }
+
+        return null;
     }
 
     private function display(string $id, NetworkExplorerPlugin $plugin): string

@@ -3,17 +3,17 @@
 @endphp
 
 @if ($report->isEmpty())
-    <p style="font-size: .875rem; opacity: .75;">Nothing in the last {{ count($report->years) }} years.</p>
+    <p style="font-size: .875rem; opacity: .75;">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get('activity.empty', ['years' => count($report->years)]) }}</p>
 @else
     <div style="overflow-x: auto;">
         <table style="width: 100%; font-size: .875rem; border-collapse: collapse;">
             <thead>
                 <tr>
-                    <th style="text-align: left; padding: .375rem;">Item</th>
+                    <th style="text-align: left; padding: .375rem;">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get('activity.item') }}</th>
                     @foreach ($report->years as $year)
                         <th style="text-align: right; padding: .375rem;">{{ $year }}</th>
                     @endforeach
-                    <th style="text-align: right; padding: .375rem;">Total</th>
+                    <th style="text-align: right; padding: .375rem;">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get('activity.total') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -29,7 +29,7 @@
             </tbody>
             <tfoot>
                 <tr style="border-top: 2px solid rgb(127 127 127 / .3); font-weight: 600;">
-                    <td style="padding: .375rem;">All</td>
+                    <td style="padding: .375rem;">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get('activity.all') }}</td>
                     @foreach ($report->years as $year)
                         <td style="text-align: right; padding: .375rem;">{{ number_format($report->yearTotal($year)) }}</td>
                     @endforeach

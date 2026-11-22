@@ -6,18 +6,17 @@ namespace SolutionForest\FilamentNetworkExplorer\Actions;
 
 use Closure;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
-use Filament\Panel;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Model;
+use SolutionForest\FilamentNetworkExplorer\Actions\Concerns\InteractsWithGraphNode;
 use SolutionForest\FilamentNetworkExplorer\Http\QuickLookUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
-use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\Text;
 
 /**
  * A dialog with one node's nearest relationships, key numbers and yearly
@@ -33,9 +32,7 @@ use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
  */
 class QuickLookAction extends Action
 {
-    protected string|Closure|null $graphName = null;
-
-    protected string|int|Closure|null $nodeId = null;
+    use InteractsWithGraphNode;
 
     protected int|Closure $relationLimit = QuickLookService::DEFAULT_LIMIT;
 
@@ -48,33 +45,14 @@ class QuickLookAction extends Action
     {
         parent::setUp();
 
-        $this->label('Quick look')
-            ->icon('heroicon-o-eye')
+        $this->label(fn (): string => Text::get('quick_look.label'))
+            ->icon(Heroicon::OutlinedEye)
             ->color('gray')
-            ->modalHeading(fn (): string => 'Quick look: '.$this->displayId($this->getNodeId() ?? ''))
+            ->modalHeading(fn (): string => Text::get('quick_look.heading', ['id' => $this->displayId($this->getNodeId() ?? '')]))
             ->modalWidth(Width::TwoExtraLarge)
             ->modalSubmitAction(false)
-            ->modalCancelActionLabel('Close')
+            ->modalCancelActionLabel(fn (): string => Text::get('close'))
             ->modalContent(fn (): View => $this->renderQuickLook());
-    }
-
-    public function isAuthorized(): bool
-    {
-        return app(Authorization::class)->allows() && parent::isAuthorized();
-    }
-
-    public function graph(string|Closure $graph): static
-    {
-        $this->graphName = $graph;
-
-        return $this;
-    }
-
-    public function node(string|int|Closure $node): static
-    {
-        $this->nodeId = $node;
-
-        return $this;
     }
 
     public function relationLimit(int|Closure $limit): static
@@ -89,28 +67,6 @@ class QuickLookAction extends Action
         $graph = $this->evaluate($this->graphName);
 
         return is_string($graph) && $graph !== '' ? $graph : app(NetworkExplorerConfig::class)->referralGraph();
-    }
-
-    public function getNodeId(): ?string
-    {
-        $value = $this->nodeId === null ? $this->getRecord() : $this->evaluate($this->nodeId);
-
-        if ($value instanceof Model) {
-            $value = $value->getKey();
-        }
-
-        if (! is_string($value) && ! is_int($value)) {
-            return null;
-        }
-
-        $value = (string) $value;
-
-        // Client panels pass opaque handles so raw ids never reach the browser.
-        if ($this->redacts() && str_starts_with($value, 'handle-')) {
-            return app(ClientIdCodec::class)->resolve($value);
-        }
-
-        return $value;
     }
 
     public function getQuickLook(): ?QuickLook
@@ -128,7 +84,7 @@ class QuickLookAction extends Action
     protected function renderQuickLook(): View
     {
         $look = $this->getQuickLook();
-        $plugin = $this->plugin();
+        $plugin = NetworkExplorerPlugin::current();
 
         return view('network-explorer::quick-look', [
             'look' => $look,
@@ -137,28 +93,5 @@ class QuickLookAction extends Action
                 ? app(QuickLookUrls::class)->fullView($look, $plugin)
                 : null,
         ]);
-    }
-
-    protected function displayId(string $id): string
-    {
-        return $this->redacts() ? app(ClientIdCodec::class)->redact($id) : $id;
-    }
-
-    protected function redacts(): bool
-    {
-        return $this->plugin()?->shouldRedactIdentifiers() ?? false;
-    }
-
-    protected function plugin(): ?NetworkExplorerPlugin
-    {
-        $panel = Filament::getCurrentPanel();
-
-        if (! $panel instanceof Panel || ! $panel->hasPlugin(NetworkExplorerPlugin::ID)) {
-            return null;
-        }
-
-        $plugin = $panel->getPlugin(NetworkExplorerPlugin::ID);
-
-        return $plugin instanceof NetworkExplorerPlugin ? $plugin : null;
     }
 }

@@ -6,18 +6,17 @@ namespace SolutionForest\FilamentNetworkExplorer\Actions;
 
 use Closure;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
-use Filament\Panel;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Model;
+use SolutionForest\FilamentNetworkExplorer\Actions\Concerns\InteractsWithGraphNode;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
 use SolutionForest\FilamentNetworkExplorer\Http\RelatedGraphLinks;
 use SolutionForest\FilamentNetworkExplorer\Http\RelatedGraphTarget;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
-use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\Text;
 
 /**
  * Open one node's relationship graph from any table row.
@@ -36,17 +35,14 @@ use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
  * RelatedGraphAction::make()->graph('referrals')->node(fn (User $record) => $record->uuid)
  * ```
  *
- * It works for the `tree`, `directed` and `shared` graph each explorer is
- * configured with, and the action hides itself when the current panel does not
- * show that graph.
+ * It works for every explorer with a kind, including your own, and hides
+ * itself when the current panel does not show that graph.
  */
 class RelatedGraphAction extends Action
 {
-    protected string|Closure|null $graphName = null;
+    use InteractsWithGraphNode;
 
     protected GraphKind|string|Closure|null $kindName = null;
-
-    protected string|int|Closure|null $nodeId = null;
 
     protected RelatedGraphPresentation $presentation = RelatedGraphPresentation::Drawer;
 
@@ -63,28 +59,16 @@ class RelatedGraphAction extends Action
     {
         parent::setUp();
 
-        $this->label('Related graph')
-            ->icon('heroicon-o-share')
+        $this->label(fn (): string => Text::get('related_graph.label'))
+            ->icon(Heroicon::OutlinedShare)
             ->color('gray')
-            ->modalHeading(fn (): string => 'Related graph: '.$this->displayId($this->getNodeId() ?? ''))
+            ->modalHeading(fn (): string => Text::get('related_graph.heading', ['id' => $this->displayId($this->getNodeId() ?? '')]))
             ->modalWidth(Width::SevenExtraLarge)
             ->modalSubmitAction(false)
-            ->modalCancelActionLabel('Close')
+            ->modalCancelActionLabel(fn (): string => Text::get('close'))
             ->visible(fn (): bool => $this->isSupported());
 
         $this->drawer();
-    }
-
-    public function isAuthorized(): bool
-    {
-        return app(Authorization::class)->allows() && parent::isAuthorized();
-    }
-
-    public function graph(string|Closure $graph): static
-    {
-        $this->graphName = $graph;
-
-        return $this;
     }
 
     /**
@@ -93,13 +77,6 @@ class RelatedGraphAction extends Action
     public function kind(GraphKind|string|Closure $kind): static
     {
         $this->kindName = $kind;
-
-        return $this;
-    }
-
-    public function node(string|int|Closure $node): static
-    {
-        $this->nodeId = $node;
 
         return $this;
     }
@@ -157,6 +134,12 @@ class RelatedGraphAction extends Action
         $kind = $kind instanceof GraphKind ? $kind->value : $kind;
         $config = app(NetworkExplorerConfig::class);
 
+        foreach (NetworkExplorerPlugin::current()?->getEnabledExplorers() ?? [] as $explorer) {
+            if ($kind !== null && $explorer->getKind() === $kind) {
+                return $explorer->getGraph();
+            }
+        }
+
         return match ($kind) {
             GraphKind::Directed->value => $config->followGraph(),
             GraphKind::Shared->value => $config->sharedGraph(),
@@ -164,31 +147,9 @@ class RelatedGraphAction extends Action
         };
     }
 
-    public function getNodeId(): ?string
-    {
-        $value = $this->nodeId === null ? $this->getRecord() : $this->evaluate($this->nodeId);
-
-        if ($value instanceof Model) {
-            $value = $value->getKey();
-        }
-
-        if (! is_string($value) && ! is_int($value)) {
-            return null;
-        }
-
-        $value = (string) $value;
-
-        // Client panels pass opaque handles so raw ids never reach the browser.
-        if ($this->redacts() && str_starts_with($value, 'handle-')) {
-            return app(ClientIdCodec::class)->resolve($value);
-        }
-
-        return $value;
-    }
-
     public function isSupported(): bool
     {
-        $plugin = $this->plugin();
+        $plugin = NetworkExplorerPlugin::current();
 
         return $plugin instanceof NetworkExplorerPlugin
             && app(RelatedGraphLinks::class)->supports($this->getGraphName(), $plugin);
@@ -196,7 +157,7 @@ class RelatedGraphAction extends Action
 
     public function getTarget(): ?RelatedGraphTarget
     {
-        $plugin = $this->plugin();
+        $plugin = NetworkExplorerPlugin::current();
         $node = $this->getNodeId();
 
         if (! $plugin instanceof NetworkExplorerPlugin || $node === null || ! app(Authorization::class)->allows()) {
@@ -217,7 +178,7 @@ class RelatedGraphAction extends Action
 
     public function getPageUrl(): ?string
     {
-        $plugin = $this->plugin();
+        $plugin = NetworkExplorerPlugin::current();
         $node = $this->getNodeId();
 
         if (! $plugin instanceof NetworkExplorerPlugin || $node === null) {
@@ -247,37 +208,10 @@ class RelatedGraphAction extends Action
 
         return [
             Action::make('openFullView')
-                ->label('Open full view')
-                ->icon('heroicon-o-arrows-pointing-out')
+                ->label(Text::get('open_full_view'))
+                ->icon(Heroicon::OutlinedArrowsPointingOut)
                 ->color('gray')
                 ->url($target->url),
         ];
-    }
-
-    protected function displayId(string $id): string
-    {
-        if ($id === '') {
-            return '';
-        }
-
-        return $this->redacts() ? app(ClientIdCodec::class)->redact($id) : $id;
-    }
-
-    protected function redacts(): bool
-    {
-        return $this->plugin()?->shouldRedactIdentifiers() ?? false;
-    }
-
-    protected function plugin(): ?NetworkExplorerPlugin
-    {
-        $panel = Filament::getCurrentPanel();
-
-        if (! $panel instanceof Panel || ! $panel->hasPlugin(NetworkExplorerPlugin::ID)) {
-            return null;
-        }
-
-        $plugin = $panel->getPlugin(NetworkExplorerPlugin::ID);
-
-        return $plugin instanceof NetworkExplorerPlugin ? $plugin : null;
     }
 }

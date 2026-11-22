@@ -11,11 +11,12 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Widgets\Widget;
 use Livewire\Attributes\Locked;
 use SolutionForest\FilamentNetworkExplorer\Actions\QuickLookAction;
-use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\InteractsWithNetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\Text;
 
 /**
  * Dashboard widget: pick a node (busiest first, or by id prefix) and open
@@ -28,7 +29,6 @@ use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 class QuickLookWidget extends Widget implements HasActions, HasSchemas
 {
     use InteractsWithActions;
-    use InteractsWithNetworkExplorerPlugin;
     use InteractsWithSchemas;
 
     protected static bool $isDiscovered = false;
@@ -55,7 +55,7 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
 
     public function getHeading(): string
     {
-        return 'Quick look · '.ucfirst(str_replace(['-', '_'], ' ', $this->getGraphName()));
+        return Text::get('quick_look.widget_heading', ['graph' => ucfirst(str_replace(['-', '_'], ' ', $this->getGraphName()))]);
     }
 
     /**
@@ -68,7 +68,7 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
             return [];
         }
 
-        $redact = self::networkExplorerPlugin()?->shouldRedactIdentifiers() ?? false;
+        $redact = NetworkExplorerPlugin::current()?->shouldRedactIdentifiers() ?? false;
         $codec = app(ClientIdCodec::class);
         $nodes = [];
 
@@ -85,7 +85,7 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
 
     public function canSearch(): bool
     {
-        return ! (self::networkExplorerPlugin()?->shouldRedactIdentifiers() ?? false);
+        return ! (NetworkExplorerPlugin::current()?->shouldRedactIdentifiers() ?? false);
     }
 
     public function quickLookAction(): QuickLookAction
@@ -101,7 +101,7 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
 
                 // The argument comes from the browser. A client panel only ever
                 // hands out handles, so a raw id there is a guess.
-                return self::networkExplorerPlugin()?->shouldRedactIdentifiers()
+                return NetworkExplorerPlugin::current()?->shouldRedactIdentifiers()
                     ? app(ClientIdCodec::class)->resolve($node)
                     : $node;
             });

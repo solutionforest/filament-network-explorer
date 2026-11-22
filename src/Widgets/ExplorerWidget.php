@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SolutionForest\FilamentNetworkExplorer\Widgets;
+
+use Filament\Facades\Filament;
+use Filament\Panel;
+use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\RawJs;
+use Filament\Widgets\Concerns\HasJsRenderer;
+use Filament\Widgets\Widget;
+use SolutionForest\FilamentNetworkExplorer\Http\EndpointUrls;
+use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
+use SolutionForest\FilamentNetworkExplorer\Widgets\Concerns\ReceivesFocus;
+
+/**
+ * The graph of one explorer, usable on a dashboard, a page or in a slide-over.
+ *
+ * Override `getRenderer()` to draw a custom explorer with your own module.
+ */
+abstract class ExplorerWidget extends Widget
+{
+    use HasJsRenderer;
+    use ReceivesFocus;
+
+    protected static bool $isDiscovered = false;
+
+    protected int|string|array $columnSpan = 'full';
+
+    abstract public static function getExplorerId(): string;
+
+    public static function canView(): bool
+    {
+        return (NetworkExplorerPlugin::current()?->isExplorerEnabled(static::getExplorerId()) ?? false)
+            && app(Authorization::class)->allows();
+    }
+
+    public function getRenderer(): string|RawJs|null
+    {
+        return FilamentAsset::getScriptSrc('network-explorer', NetworkExplorerServiceProvider::PACKAGE_NAME);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getRendererConfiguration(): array
+    {
+        $panel = Filament::getCurrentPanel();
+        $plugin = NetworkExplorerPlugin::current();
+
+        if (! $panel instanceof Panel || ! $plugin instanceof NetworkExplorerPlugin) {
+            return [];
+        }
+
+        return [
+            'kind' => static::getExplorerId(),
+            'mode' => $plugin->isClientView() ? 'client' : 'admin',
+            'redact_identifiers' => $plugin->shouldRedactIdentifiers(),
+            'thresholds' => [
+                'shared_attributes' => $plugin->getSharedAttributeThreshold(),
+                'critical' => $plugin->getCriticalSeverityThreshold(),
+                'warning' => $plugin->getWarningSeverityThreshold(),
+            ],
+            'focus' => $this->focusConfiguration(),
+            'endpoints' => (new EndpointUrls)->forPanel($panel),
+        ];
+    }
+}
