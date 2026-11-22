@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Http\Controllers;
 
-use Filament\Facades\Filament;
-use Filament\Panel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use SolutionForest\FilamentNetworkExplorer\Http\RelatedGraphLinks;
@@ -53,18 +51,6 @@ final class RelatedGraphController
 
     private function plugin(): NetworkExplorerPlugin
     {
-        $panel = Filament::getCurrentPanel();
-
-        if (! $panel instanceof Panel || ! $panel->hasPlugin(NetworkExplorerPlugin::ID)) {
-            abort(404);
-        }
-
-        $plugin = $panel->getPlugin(NetworkExplorerPlugin::ID);
-
-        if (! $plugin instanceof NetworkExplorerPlugin) {
-            abort(404);
-        }
-
-        return $plugin;
+        return NetworkExplorerPlugin::current() ?? abort(404);
     }
 }

@@ -2,6 +2,30 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.12.0 - 2026-11-22
+
+### Added
+
+- `Explorers\Explorer`: change or add an explorer with one class. See
+  `docs/guide/extending.md`.
+- Plugin options accept Closures. `configureUsing()`, `get()` and `current()`.
+- Publishable translations for pages, actions and dialogs.
+
+### Changed
+
+- The four explorers share one page, widget and view base. Class names, URLs
+  and JSON payloads are unchanged.
+- `GraphPayloadFactory` delegates to one builder per explorer.
+
+### Upgrade notes
+
+- Removed the internal `AuthorizesNetworkExplorerAccess` and
+  `InteractsWithNetworkExplorerPlugin` traits. Use `ExplorerPage` and
+  `NetworkExplorerPlugin::current()`.
+- The four page views are now `pages/explorer.blade.php`. Republish them if
+  you customised them.
+- `NetworkExplorerPlugin::make()` takes no arguments.
+
 ## 0.11.1 - 2026-11-22
 
 ### Security

@@ -21,7 +21,9 @@
 | `GraphRebuilt` | Event fired after a rebuild. |
 | `RebuildGraph` | Queued job. |
 
-Use `final` for classes, `final readonly` for values, and `Concerns\*` traits
+Use `final` for internals and `final readonly` for values. Classes a host is
+meant to extend (plugin, explorers, pages, widgets, actions) stay open, as in
+Filament. Use `Concerns\*` traits
 only for shared, stateless plumbing.
 
 ## Methods

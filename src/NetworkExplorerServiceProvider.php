@@ -40,6 +40,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
             // The file is not named after the package, so it must be named here.
             ->hasConfigFile('network-explorer')
             ->hasViews('network-explorer')
+            ->hasTranslations()
             ->hasMigrations([
                 '2026_11_20_000001_create_entity_clusters_table',
                 '2026_11_20_000002_create_entity_cluster_members_table',

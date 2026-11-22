@@ -4,43 +4,17 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Pages;
 
-use Filament\Pages\Page;
-use Filament\Support\Enums\Width;
-use Filament\Widgets\Widget;
-use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\AuthorizesNetworkExplorerAccess;
-use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\HasNetworkExplorerNavigation;
-use SolutionForest\FilamentNetworkExplorer\Widgets\EntityRelationshipMapWidget;
+use SolutionForest\FilamentNetworkExplorer\Explorers\EntityMapExplorer;
 
-class EntityRelationshipMap extends Page
+class EntityRelationshipMap extends ExplorerPage
 {
-    use AuthorizesNetworkExplorerAccess;
-    use HasNetworkExplorerNavigation;
-
-    protected static ?string $navigationLabel = 'Entity relationship map';
-
-    protected static ?string $title = 'Entity · Attribute relationship map';
-
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-cube';
-
-    protected static ?int $navigationSort = 10;
-
-    protected string $view = 'network-explorer::pages.entity-relationship-map';
-
-    public function getMaxContentWidth(): Width|string|null
+    public static function getExplorerId(): string
     {
-        return Width::Full;
+        return EntityMapExplorer::ID;
     }
 
-    protected static function expectsClientView(): bool
+    protected static function expectsClientView(): ?bool
     {
         return false;
-    }
-
-    /**
-     * @return class-string<Widget>
-     */
-    public function getGraphWidget(): string
-    {
-        return EntityRelationshipMapWidget::class;
     }
 }

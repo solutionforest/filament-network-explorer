@@ -6,8 +6,8 @@
                     <x-filament::input
                         type="search"
                         wire:model.live.debounce.300ms="search"
-                        placeholder="Find by id (starts with)…"
-                        aria-label="Find a node by id"
+                        :placeholder="\SolutionForest\FilamentNetworkExplorer\Support\Text::get('quick_look.search')"
+                        :aria-label="\SolutionForest\FilamentNetworkExplorer\Support\Text::get('quick_look.search_label')"
                     />
                 </x-filament::input.wrapper>
             @endif
@@ -15,7 +15,7 @@
             @php($nodes = $this->getNodes())
 
             @if ($nodes === [])
-                <p style="font-size: .875rem; opacity: .75;">No nodes yet. Rebuild the graph first.</p>
+                <p style="font-size: .875rem; opacity: .75;">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get('quick_look.empty') }}</p>
             @else
                 <ul style="display: grid; gap: .25rem;">
                     @foreach ($nodes as $node)

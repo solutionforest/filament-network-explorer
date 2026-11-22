@@ -12,7 +12,8 @@
 | Events, jobs, commands | `Events`, `Jobs`, `Commands` | No |
 | JSON | `Http\Payload` | No |
 | Facade | `Facades` | No |
-| Pages, widgets, routes | `Pages`, `Widgets`, `Http\Controllers` | Yes |
+| Explorers | `Explorers` | Yes |
+| Pages, widgets, actions, routes | `Pages`, `Widgets`, `Actions`, `Http\Controllers` | Yes |
 
 The arch tests in `tests/Unit/ArchTest.php` fail if a core namespace imports
 `Filament`.
@@ -25,6 +26,7 @@ page (Filament)
      -> GraphScope (panel + tenant + limits)
      -> GraphPayloadFactory
         -> EntityGraphSource / ReferralGraphSource (model tree or imported read model)
+        -> one builder per explorer (EntityMap, Referral, Follow, Shared, Search)
         -> cached GraphInsights (one read-model row)
         -> GraphCache (keyed by panel, tenant, graph and revision)
      -> JSON
