@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer\Pages\Concerns;
 
-use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
-use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 
 trait AuthorizesNetworkExplorerAccess
 {
@@ -22,8 +21,6 @@ trait AuthorizesNetworkExplorerAccess
             return false;
         }
 
-        $ability = app(NetworkExplorerConfig::class)->authorizationAbility();
-
-        return $ability === null || Gate::allows($ability);
+        return app(Authorization::class)->allows();
     }
 }

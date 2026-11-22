@@ -8,11 +8,10 @@ use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\Http\RelatedGraphLinks;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
-use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
  * One-off redirect from a host resource row to the explorer focused on that
@@ -23,7 +22,7 @@ final class RelatedGraphController
 {
     public function __construct(
         private readonly RelatedGraphLinks $links,
-        private readonly NetworkExplorerConfig $config,
+        private readonly Authorization $authorization,
         private readonly ClientIdCodec $codec,
     ) {}
 
@@ -31,9 +30,7 @@ final class RelatedGraphController
     {
         $plugin = $this->plugin();
 
-        $ability = $this->config->authorizationAbility();
-
-        if ($ability !== null && Gate::denies($ability)) {
+        if (! $this->authorization->allows()) {
             abort(403);
         }
 

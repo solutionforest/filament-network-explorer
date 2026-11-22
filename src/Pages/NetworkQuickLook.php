@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace SolutionForest\FilamentNetworkExplorer\Pages;
 
 use Filament\Pages\Page;
-use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\HasNetworkExplorerNavigation;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
 /**
@@ -38,9 +38,7 @@ class NetworkQuickLook extends Page
             return false;
         }
 
-        $ability = app(NetworkExplorerConfig::class)->authorizationAbility();
-
-        return $ability === null || Gate::allows($ability);
+        return app(Authorization::class)->allows();
     }
 
     /**

@@ -45,6 +45,8 @@ final class GraphPayloadFactory
      */
     private const PERSONAL_KEYS = ['root', 'root_id', 'node_id', 'entity_id', 'parent_id', 'referrer_id'];
 
+    private const SEARCH_LIMIT = 25;
+
     public function __construct(
         private readonly EntityGraphSource $entities,
         private readonly GraphManager $graphs,
@@ -72,13 +74,13 @@ final class GraphPayloadFactory
         return $this->search->revision();
     }
 
-    public function overview(GraphScope $scope, bool $redact): GraphPayload
+    public function overview(GraphScope $scope, bool $redact, bool $includeEntities = true, bool $includeReferrals = true): GraphPayload
     {
         $clusters = [];
         $entityTotal = 0;
         $attributeTotal = 0;
 
-        foreach ($this->entities->clusters($scope) as $cluster) {
+        foreach ($includeEntities ? $this->entities->clusters($scope) : [] as $cluster) {
             $clusters[] = $this->entityClusterSummary($cluster, $redact);
             $entityTotal += $cluster->entityCount;
             $attributeTotal += $cluster->attributeCount;
@@ -87,7 +89,7 @@ final class GraphPayloadFactory
         $networks = [];
         $userTotal = 0;
 
-        foreach ($this->referrals()->networks($scope) as $network) {
+        foreach ($includeReferrals ? $this->referrals()->networks($scope) : [] as $network) {
             $networks[] = $this->referralSummary($network, $redact);
             $userTotal += $network->size;
         }
@@ -105,7 +107,7 @@ final class GraphPayloadFactory
             ],
             'referral' => [
                 'networks' => $networks,
-                'leaderboards' => $this->leaderboards($redact),
+                'leaderboards' => $includeReferrals ? $this->leaderboards($redact) : ['direct' => [], 'downstream' => []],
                 'totals' => [
                     'networks' => count($networks),
                     'users' => $userTotal,
@@ -113,7 +115,7 @@ final class GraphPayloadFactory
             ],
         ];
 
-        $insights = $this->insights($redact);
+        $insights = $includeReferrals ? $this->insights($redact) : null;
 
         if ($insights !== null) {
             $data['referral']['insights'] = $insights;
@@ -197,13 +199,23 @@ final class GraphPayloadFactory
         return $this->payload($data, $this->entities->revision());
     }
 
-    public function search(string $query, bool $redact): GraphPayload
+    public function search(string $query, bool $redact, bool $includeEntities = true, bool $includeReferrals = true): GraphPayload
     {
-        $results = $this->search->search($query, 25, ! $redact);
+        $restricted = ! $includeEntities || ! $includeReferrals;
+        // Over-fetch when a type is filtered out, so it cannot crowd out the rest.
+        $results = $this->search->search($query, $restricted ? 100 : self::SEARCH_LIMIT, ! $redact);
         $items = [];
 
         foreach ($results as $result) {
-            $items[] = $this->searchResult($result, $redact);
+            $visible = match ($result->type) {
+                'entity' => $includeEntities,
+                'network', 'user' => $includeReferrals,
+                default => true,
+            };
+
+            if ($visible && count($items) < self::SEARCH_LIMIT) {
+                $items[] = $this->searchResult($result, $redact);
+            }
         }
 
         $data = [
@@ -599,9 +611,7 @@ final class GraphPayloadFactory
         ];
 
         if ($result->contextId !== null && $result->contextId !== '') {
-            $data['context'] = $redact && $result->type !== 'network'
-                ? $this->redactId($result->contextId, true)
-                : $result->contextId;
+            $data['context'] = $this->redactId($result->contextId, $redact);
         }
 
         return $data;

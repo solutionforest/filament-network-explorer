@@ -2,6 +2,37 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.11.1 - 2026-11-22
+
+### Security
+
+- A panel only receives data for the explorers it shows. `overview`,
+  `networks/{id}` and `search` used to return referral or entity data for
+  explorers the panel had switched off.
+- `QuickLookWidget`: `graph` and `limit` are locked, and a client panel only
+  accepts handles. A browser could switch the widget to any registered graph
+  or look up a guessed raw id.
+- `authorization.ability` now also guards `QuickLookAction`,
+  `RelatedGraphAction` and `QuickLookWidget`.
+- Payload cache keys include the redaction mode, so turning redaction on cannot
+  serve a cached unredacted payload.
+
+### Fixed
+
+- `config/network-explorer.php` is now merged and publishable. It never loaded,
+  so `vendor:publish --tag=filament-network-explorer-config` published nothing.
+- Quick look and related graph work on the imported referral graph.
+- Long-running workers notice tables created after their first request, and
+  configuration is read from the current Octane sandbox.
+- The test suite passes on Filament 5.12.
+
+### Upgrade notes
+
+- Package config defaults now really apply. They match the previous in-code
+  fallbacks, so behaviour only changes if you relied on the broken switches.
+- `NetworkExplorerConfig` no longer takes a container in its constructor.
+- An entity-map-only panel can no longer fetch referral networks.
+
 ## 0.11.0 - 2026-11-22
 
 ### Added

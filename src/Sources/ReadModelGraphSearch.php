@@ -267,15 +267,11 @@ final class ReadModelGraphSearch implements GraphSearch
             return [];
         }
 
-        $graphs = [];
+        // Only the graph the referral explorer shows: other tree graphs may
+        // belong to panels this one must not read.
+        $graph = $this->config->referralGraph();
 
-        foreach ($this->graphs->all() as $definition) {
-            if ($definition->kindName() === GraphKind::Tree->value) {
-                $graphs[] = $definition->name;
-            }
-        }
-
-        if ($graphs === []) {
+        if (! $this->graphs->has($graph) || $this->graphs->get($graph)->kindName() !== GraphKind::Tree->value) {
             return [];
         }
 
@@ -283,7 +279,7 @@ final class ReadModelGraphSearch implements GraphSearch
 
         $query = DB::table($tables->graphNodes)
             ->select('node_id', 'network_id')
-            ->whereIn('graph', $graphs)
+            ->where('graph', $graph)
             ->orderBy('node_id')
             ->limit($limit);
 

@@ -9,9 +9,11 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Widgets\Widget;
+use Livewire\Attributes\Locked;
 use SolutionForest\FilamentNetworkExplorer\Actions\QuickLookAction;
 use SolutionForest\FilamentNetworkExplorer\Pages\Concerns\InteractsWithNetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
@@ -33,11 +35,18 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
 
     protected string $view = 'network-explorer::widgets.quick-look';
 
+    #[Locked]
     public ?string $graph = null;
 
     public string $search = '';
 
+    #[Locked]
     public int $limit = 8;
+
+    public static function canView(): bool
+    {
+        return app(Authorization::class)->allows();
+    }
 
     public function getGraphName(): string
     {
@@ -54,6 +63,11 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
      */
     public function getNodes(): array
     {
+        // Livewire updates do not re-run canView(), so check again here.
+        if (! app(Authorization::class)->allows()) {
+            return [];
+        }
+
         $redact = self::networkExplorerPlugin()?->shouldRedactIdentifiers() ?? false;
         $codec = app(ClientIdCodec::class);
         $nodes = [];
@@ -81,7 +95,15 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
             ->node(static function (array $arguments): ?string {
                 $node = $arguments['node'] ?? null;
 
-                return is_string($node) ? $node : null;
+                if (! is_string($node)) {
+                    return null;
+                }
+
+                // The argument comes from the browser. A client panel only ever
+                // hands out handles, so a raw id there is a guess.
+                return self::networkExplorerPlugin()?->shouldRedactIdentifiers()
+                    ? app(ClientIdCodec::class)->resolve($node)
+                    : $node;
             });
     }
 }

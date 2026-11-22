@@ -9,7 +9,6 @@ use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphCache;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
@@ -17,6 +16,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Http\Payload\GraphPayloadFactory;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
+use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,6 +31,7 @@ final class GraphController
         private readonly NetworkExplorerConfig $config,
         private readonly ClientIdCodec $codec,
         private readonly GraphManager $graphs,
+        private readonly Authorization $authorization,
     ) {}
 
     public function overview(Request $request): Response
@@ -38,9 +39,13 @@ final class GraphController
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap() || $p->hasReferralExplorer());
 
         $scope = $this->scope();
+        $plugin = $this->plugin();
+        $entities = $plugin->hasEntityMap();
+        $referrals = $plugin->hasReferralExplorer();
+
         $payload = $this->resolve(
-            $this->cacheKey($this->config->referralGraph(), 'overview', $this->overviewRevision()),
-            fn (): GraphPayload => $this->payloads->overview($scope, $this->redact()),
+            $this->cacheKey($this->config->referralGraph(), 'overview'.$this->viewsSuffix($entities, $referrals), $this->overviewRevision()),
+            fn (): GraphPayload => $this->payloads->overview($scope, $this->redact(), $entities, $referrals),
         );
 
         if (! $payload instanceof GraphPayload) {
@@ -82,7 +87,7 @@ final class GraphController
 
     public function network(Request $request, string $network): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasReferralExplorer() || $p->hasEntityMap());
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasReferralExplorer());
 
         $redact = $this->redact();
         $scope = $this->scope();
@@ -152,9 +157,12 @@ final class GraphController
         $query = mb_substr(trim($raw), 0, 64);
         $redact = $this->redact();
 
+        $entities = $this->plugin()->hasEntityMap();
+        $referrals = $this->plugin()->hasReferralExplorer();
+
         $payload = $this->resolve(
-            $this->cacheKey('search', 'search:'.md5($query), $this->payloads->searchRevision()),
-            fn (): GraphPayload => $this->payloads->search($query, $redact),
+            $this->cacheKey('search', 'search:'.md5($query).$this->viewsSuffix($entities, $referrals), $this->payloads->searchRevision()),
+            fn (): GraphPayload => $this->payloads->search($query, $redact, $entities, $referrals),
         );
 
         if (! $payload instanceof GraphPayload) {
@@ -336,9 +344,7 @@ final class GraphController
             abort(404);
         }
 
-        $ability = $this->config->authorizationAbility();
-
-        if ($ability !== null && Gate::denies($ability)) {
+        if (! $this->authorization->allows()) {
             abort(403);
         }
     }
@@ -360,11 +366,16 @@ final class GraphController
     {
         return GraphCacheKey::for(
             graph: $graph,
-            variant: $variant,
+            variant: $variant.($this->redact() ? ':redacted' : ''),
             revision: $revision,
             panel: $this->panel()->getId(),
             tenant: $this->tenantKey(),
         );
+    }
+
+    private function viewsSuffix(bool $entities, bool $referrals): string
+    {
+        return ($entities ? ':entities' : '').($referrals ? ':referrals' : '');
     }
 
     private function scope(): GraphScope

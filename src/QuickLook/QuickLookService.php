@@ -27,6 +27,7 @@ final class QuickLookService
         private readonly GraphManager $graphs,
         private readonly NetworkExplorerConfig $config,
         private readonly ActivityTimeline $timeline,
+        private readonly ImportedReferralLookup $imported,
     ) {}
 
     public function look(string $graph, string $node, int $limit = self::DEFAULT_LIMIT, int $activityYears = 5): ?QuickLook
@@ -47,6 +48,10 @@ final class QuickLookService
                 GraphKind::Shared->value => $this->shared($graph, $node, $limit),
                 default => null,
             };
+
+            if ($look === null && $this->readsImportedReferrals($graph)) {
+                $look = $this->imported->look($graph, $node, $limit);
+            }
         }
 
         if (! $look instanceof QuickLook) {
@@ -85,12 +90,16 @@ final class QuickLookService
 
         $tables = $this->config->tables();
 
-        return match ($this->graphs->get($graph)->kindName()) {
+        $focus = match ($this->graphs->get($graph)->kindName()) {
             GraphKind::Tree->value => $this->nodeColumn($tables->graphNodes, $graph, $node, 'network_id'),
             GraphKind::Directed->value => $this->nodeColumn($tables->graphDirectedNodes, $graph, $node, 'node_id'),
             GraphKind::Shared->value => $this->nodeColumn($tables->graphSharedNodes, $graph, $node, 'group_id'),
             default => null,
         };
+
+        return $focus === null && $this->readsImportedReferrals($graph)
+            ? $this->imported->focusId($node)
+            : $focus;
     }
 
     /**
@@ -112,16 +121,18 @@ final class QuickLookService
             default => [null, null],
         };
 
+        $prefix = mb_substr(trim($prefix), 0, 64);
+        $limit = max(1, min(50, $limit));
+        $imported = $this->readsImportedReferrals($graph);
+
         if ($table === null || $metric === null || ! $this->config->hasTable($table)) {
-            return [];
+            return $imported ? $this->imported->find($prefix, $limit) : [];
         }
 
         $query = DB::table($table)
             ->select('node_id', $metric)
             ->where('graph', $graph)
-            ->limit(max(1, min(50, $limit)));
-
-        $prefix = mb_substr(trim($prefix), 0, 64);
+            ->limit($limit);
 
         if ($prefix === '') {
             $query->orderByDesc($metric)->orderBy('node_id');
@@ -137,7 +148,19 @@ final class QuickLookService
             $nodes[] = ['id' => Row::string($data, 'node_id'), 'metric' => Row::int($data, $metric)];
         }
 
-        return $nodes;
+        return $nodes === [] && $imported ? $this->imported->find($prefix, $limit) : $nodes;
+    }
+
+    /**
+     * The bundled `referrals` graph until the application binds its own model.
+     */
+    private function readsImportedReferrals(string $graph): bool
+    {
+        $definition = $this->graphs->get($graph);
+
+        return $definition->kindName() === GraphKind::Tree->value
+            && $definition->model === null
+            && $definition->stringOption('read_model') === 'referral';
     }
 
     private function tree(string $graph, string $node, int $limit): ?QuickLook

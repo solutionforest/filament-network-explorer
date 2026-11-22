@@ -37,7 +37,8 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
     {
         $package
             ->name(self::PACKAGE_NAME)
-            ->hasConfigFile()
+            // The file is not named after the package, so it must be named here.
+            ->hasConfigFile('network-explorer')
             ->hasViews('network-explorer')
             ->hasMigrations([
                 '2026_11_20_000001_create_entity_clusters_table',
@@ -70,9 +71,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
-        $this->app->singleton(NetworkExplorerConfig::class, static function (Application $app): NetworkExplorerConfig {
-            return new NetworkExplorerConfig($app);
-        });
+        $this->app->singleton(NetworkExplorerConfig::class, static fn (): NetworkExplorerConfig => new NetworkExplorerConfig);
 
         $this->app->bind(EntityGraphSource::class, ReadModelEntityGraphSource::class);
         $this->app->bind(ReferralGraphSource::class, ReadModelReferralGraphSource::class);
