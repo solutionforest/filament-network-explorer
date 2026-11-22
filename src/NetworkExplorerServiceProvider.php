@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SolutionForest\FilamentNetworkExplorer;
 
+use Filament\Support\Assets\Css;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Foundation\Application;
@@ -94,6 +95,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
         FilamentAsset::register(
             [
                 Js::make('network-explorer', __DIR__.'/../resources/dist/network-explorer.js')->loadedOnRequest(),
+                Css::make('network-explorer', __DIR__.'/../resources/css/network-explorer.css'),
             ],
             package: self::PACKAGE_NAME,
         );

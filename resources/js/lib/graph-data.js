@@ -9,12 +9,12 @@ import {
     entityColor,
     entityRadius,
     edgeColor,
-    egoRingPoint,
+    hopRingRadii,
     fibonacciSpherePoint,
     followColor,
     followRadius,
-    layerSpread,
-    layerY,
+    radialTreePositions,
+    ringPoint,
     phyllotaxisPoint,
     referralColor,
     referralRadius,
@@ -54,6 +54,23 @@ function boundsOf(points) {
     )
 
     return { min, max, center, radius }
+}
+
+/**
+ * A wide picture is viewed from further away, so give every dot a floor that
+ * grows with it. Keeps small nodes visible and clickable.
+ */
+function legibleRadii(nodes, ratio = 0.011) {
+    const extent = boundsOf(nodes.map((node) => [node.x, node.y, node.z])).radius
+    const floor = extent * ratio
+
+    if (floor <= 2) {
+        return
+    }
+
+    for (const node of nodes) {
+        node.radius = floor + node.radius * 0.6
+    }
 }
 
 /**
@@ -153,10 +170,18 @@ export function buildEntityScene(entityMap, thresholds = {}) {
         indexByCluster.push(localIndex)
     })
 
+    legibleRadii(nodes, 0.009)
+
     const points = nodes.map((node) => [node.x, node.y, node.z])
+
+    // Include the rings, or the outer ones are cut off.
+    for (const ring of rings) {
+        points.push([ring.x - ring.radius, 0, ring.z - ring.radius], [ring.x + ring.radius, 0, ring.z + ring.radius])
+    }
 
     return {
         kind: 'entity-map',
+        tilt: 0.6,
         nodes,
         segments,
         arrows: [],
@@ -178,12 +203,10 @@ export function buildReferralScene(payload, thresholds = {}) {
     const depths = rawNodes.map((node) =>
         node?.depth === null || node?.depth === undefined ? null : toNumber(node.depth),
     )
-    const knownDepths = depths.filter((depth) => depth !== null)
-    const maxDepth = Math.max(
-        toNumber(summary.max_depth),
-        knownDepths.reduce((max, depth) => (depth > max ? depth : max), 0),
+    const positions = radialTreePositions(
+        depths.map((depth) => depth ?? 0),
+        rawEdges.filter((edge) => Array.isArray(edge) && rawNodes[edge[0]] && rawNodes[edge[1]]),
     )
-    const spacing = maxDepth > 6 ? 26 : 40
 
     const depthCounts = new Map()
 
@@ -192,20 +215,15 @@ export function buildReferralScene(payload, thresholds = {}) {
         depthCounts.set(key, (depthCounts.get(key) ?? 0) + 1)
     }
 
-    const seenDepths = new Map()
     const nodes = []
 
     rawNodes.forEach((node, nodeIndex) => {
         const id = String(node?.id ?? '')
         const depth = depths[nodeIndex]
         const layerKey = depth === null ? 0 : depth
-        const layerIndex = seenDepths.get(layerKey) ?? 0
         const layerCount = depthCounts.get(layerKey) ?? 1
-        const layerRadius = Math.max(24, Math.sqrt(layerCount) * 14)
-        const spread = layerSpread(layerIndex, layerCount, layerRadius)
+        const position = positions[nodeIndex]
         const isRoot = roots.has(id) || (depth === null && rawNodes.length > 1 && layerCount === 1)
-
-        seenDepths.set(layerKey, layerIndex + 1)
 
         const downstream = toNumber(node?.tot)
         const direct = toNumber(node?.dir)
@@ -214,9 +232,9 @@ export function buildReferralScene(payload, thresholds = {}) {
 
         nodes.push({
             id,
-            x: spread.x,
-            y: layerY(layerKey, maxDepth, spacing),
-            z: spread.z,
+            x: position.x,
+            y: position.y,
+            z: position.z,
             radius: referralRadius(downstream, direct, isRoot),
             color: referralColor({ isRoot, selfReferral, onSharedEntity }),
             depth,
@@ -232,6 +250,8 @@ export function buildReferralScene(payload, thresholds = {}) {
             },
         })
     })
+
+    legibleRadii(nodes, 0.008)
 
     const segments = []
     const arrows = []
@@ -259,6 +279,7 @@ export function buildReferralScene(payload, thresholds = {}) {
         arrows.push({
             ax: from.x, ay: from.y, az: from.z,
             bx: to.x, by: to.y, bz: to.z,
+            toRadius: to.radius,
             color,
         })
     }
@@ -267,6 +288,7 @@ export function buildReferralScene(payload, thresholds = {}) {
 
     return {
         kind: 'referral',
+        tilt: 0.36,
         nodes,
         segments,
         arrows,
@@ -289,8 +311,6 @@ export function buildFollowScene(payload, thresholds = {}) {
     const rawEdges = Array.isArray(ego.edges) ? ego.edges : []
     const rootId = String(ego.root ?? rawNodes[0]?.id ?? '')
     const hops = Math.max(1, toNumber(ego.hops, 1))
-    const spacing = Math.max(28, 120 / hops)
-
     const byHop = new Map()
 
     rawNodes.forEach((node, index) => {
@@ -304,6 +324,7 @@ export function buildFollowScene(payload, thresholds = {}) {
         byHop.get(key).push(index)
     })
 
+    const ringRadii = hopRingRadii(Array.from({ length: hops + 1 }, (_, hop) => byHop.get(hop)?.length ?? 0))
     const nodes = []
     const seenByHop = new Map()
 
@@ -313,7 +334,7 @@ export function buildFollowScene(payload, thresholds = {}) {
         const layerKey = Math.max(0, Math.min(hops, hop))
         const layer = byHop.get(layerKey) ?? []
         const layerIndex = seenByHop.get(layerKey) ?? 0
-        const point = egoRingPoint(layerIndex, layer.length, hop, spacing)
+        const point = ringPoint(layerIndex, layer.length, ringRadii[layerKey])
 
         seenByHop.set(layerKey, layerIndex + 1)
         const inDegree = toNumber(node?.in)
@@ -345,6 +366,8 @@ export function buildFollowScene(payload, thresholds = {}) {
         })
     }
 
+    legibleRadii(nodes)
+
     const indexById = new Map(nodes.map((node, index) => [node.id, index]))
     const segments = []
     const arrows = []
@@ -370,11 +393,12 @@ export function buildFollowScene(payload, thresholds = {}) {
         }
 
         segments.push(segment)
-        arrows.push({ ...segment })
+        arrows.push({ ...segment, toRadius: to.radius })
     }
 
     return {
         kind: 'follow',
+        tilt: 0.65,
         nodes,
         segments,
         arrows,
@@ -412,8 +436,10 @@ export function buildSharedScene(payload, thresholds = {}) {
         const shared = toNumber(node?.shared)
         const partners = toNumber(node?.partners)
         const repeats = toNumber(node?.repeats)
-        const distance = radius * Math.sqrt((index + 0.5) / total)
-        const angle = index * GOLDEN_ANGLE
+        // A small group reads best as a circle; a big one needs the disc.
+        const circle = total <= 16
+        const distance = circle ? radius : radius * Math.sqrt((index + 0.5) / total)
+        const angle = circle ? (index / total) * Math.PI * 2 : index * GOLDEN_ANGLE
 
         return {
             id: String(node?.id ?? ''),
@@ -456,6 +482,7 @@ export function buildSharedScene(payload, thresholds = {}) {
 
     return {
         kind: 'shared',
+        tilt: 0.6,
         nodes,
         segments,
         arrows,

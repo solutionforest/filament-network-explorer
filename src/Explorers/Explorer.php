@@ -36,6 +36,8 @@ abstract class Explorer extends Component
 
     protected string|Htmlable|Closure|null $title = null;
 
+    protected string|Htmlable|Closure|null $description = null;
+
     protected string|BackedEnum|Htmlable|Closure|null $navigationIcon = null;
 
     protected int|Closure|null $navigationSort = null;
@@ -127,6 +129,16 @@ abstract class Explorer extends Component
         return $this;
     }
 
+    /**
+     * The line under the page title.
+     */
+    public function description(string|Htmlable|Closure|null $description): static
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
     public function navigationIcon(string|BackedEnum|Htmlable|Closure|null $icon): static
     {
         $this->navigationIcon = $icon;
@@ -153,6 +165,19 @@ abstract class Explorer extends Component
         $title = $this->evaluate($this->title) ?? $this->evaluate($this->navigationLabel);
 
         return is_string($title) || $title instanceof Htmlable ? $title : $this->getDefaultTitle($clientView);
+    }
+
+    public function getDescription(bool $clientView = false): string|Htmlable|null
+    {
+        $description = $this->evaluate($this->description);
+
+        if (is_string($description) || $description instanceof Htmlable) {
+            return $description;
+        }
+
+        $default = Text::getOr('explorers.'.$this->getId().($clientView ? '.client' : '.admin').'.description', '');
+
+        return $default === '' ? null : $default;
     }
 
     public function getNavigationIcon(): string|BackedEnum|Htmlable|null

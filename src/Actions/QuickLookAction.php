@@ -36,6 +36,10 @@ class QuickLookAction extends Action
 
     protected int|Closure $relationLimit = QuickLookService::DEFAULT_LIMIT;
 
+    private ?string $lookKey = null;
+
+    private ?QuickLook $look = null;
+
     public static function getDefaultName(): ?string
     {
         return 'quickLook';
@@ -52,7 +56,9 @@ class QuickLookAction extends Action
             ->modalWidth(Width::TwoExtraLarge)
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(fn (): string => Text::get('close'))
-            ->modalContent(fn (): View => $this->renderQuickLook());
+            ->modalAutofocus(false)
+            ->modalContent(fn (): View => $this->renderQuickLook())
+            ->extraModalFooterActions(fn (): array => $this->footerActions());
     }
 
     public function relationLimit(int|Closure $limit): static
@@ -78,20 +84,49 @@ class QuickLookAction extends Action
         $node = $this->getNodeId();
         $limit = $this->evaluate($this->relationLimit);
 
-        return $node === null ? null : app(QuickLookService::class)->look($this->getGraphName(), $node, is_int($limit) ? $limit : QuickLookService::DEFAULT_LIMIT);
+        if ($node === null) {
+            return null;
+        }
+
+        $limit = is_int($limit) ? $limit : QuickLookService::DEFAULT_LIMIT;
+        $key = $this->getGraphName().'|'.$node.'|'.$limit;
+
+        // The body and the footer both need it; one action serves every row.
+        if ($this->lookKey !== $key) {
+            $this->look = app(QuickLookService::class)->look($this->getGraphName(), $node, $limit);
+            $this->lookKey = $key;
+        }
+
+        return $this->look;
     }
 
     protected function renderQuickLook(): View
     {
+        return view('network-explorer::quick-look', [
+            'look' => $this->getQuickLook(),
+            'display' => fn (string $id): string => $this->displayId($id),
+        ]);
+    }
+
+    /**
+     * @return list<Action>
+     */
+    protected function footerActions(): array
+    {
         $look = $this->getQuickLook();
         $plugin = NetworkExplorerPlugin::current();
 
-        return view('network-explorer::quick-look', [
-            'look' => $look,
-            'display' => fn (string $id): string => $this->displayId($id),
-            'fullUrl' => $look instanceof QuickLook && $plugin instanceof NetworkExplorerPlugin
-                ? app(QuickLookUrls::class)->fullView($look, $plugin)
-                : null,
-        ]);
+        if (! $look instanceof QuickLook || ! $plugin instanceof NetworkExplorerPlugin) {
+            return [];
+        }
+
+        $url = app(QuickLookUrls::class)->fullView($look, $plugin);
+
+        return $url === null ? [] : [
+            Action::make('openFullView')
+                ->label(Text::get('open_full_view'))
+                ->icon(Heroicon::OutlinedArrowsPointingOut)
+                ->url($url),
+        ];
     }
 }

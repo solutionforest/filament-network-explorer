@@ -9,13 +9,15 @@ import {
     fibonacciSpherePoint,
     GOLDEN_ANGLE,
     hexToRgb,
-    layerSpread,
+    hopRingRadii,
     layerY,
     mixHex,
     phyllotaxisPoint,
     referralColor,
     referralRadius,
     rgbToHex,
+    radialTreePositions,
+    ringPoint,
     ringRadius,
     severityFor,
 } from '../../resources/js/lib/layout.js'
@@ -78,11 +80,41 @@ test('layer positions place the root above deeper layers', () => {
     closeTo(layerY(2, 4, 26), 0)
 })
 
-test('layer spread keeps points within the disc radius', () => {
-    for (let index = 0; index < 20; index++) {
-        const point = layerSpread(index, 20, 30)
-        assert.ok(Math.hypot(point.x, point.z) <= 30 + 1e-9)
+test('radial tree keeps each branch in its own slice of the circle', () => {
+    //      0
+    //   1     2
+    //  3 4   5 6
+    const depths = [0, 1, 1, 2, 2, 2, 2]
+    const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]]
+    const points = radialTreePositions(depths, edges)
+    const angle = (index) => (Math.atan2(points[index].z, points[index].x) + Math.PI * 2) % (Math.PI * 2)
+
+    closeTo(Math.hypot(points[0].x, points[0].z), 0)
+    assert.ok(Math.max(angle(3), angle(4)) < Math.min(angle(5), angle(6)))
+    assert.ok(angle(1) > angle(3) && angle(1) < angle(4))
+    assert.ok(points[0].y > points[1].y && points[1].y > points[3].y)
+})
+
+test('radial tree survives cycles, orphans and deep chains', () => {
+    const cyclic = radialTreePositions([0, 1, 2, 4], [[0, 1], [1, 2], [2, 0], [1, 1]])
+    assert.equal(cyclic.length, 4)
+
+    for (const point of cyclic) {
+        assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z))
     }
+
+    const depths = Array.from({ length: 50_000 }, (_, index) => index)
+    const chain = radialTreePositions(depths, depths.slice(1).map((index) => [index - 1, index]))
+    assert.equal(chain.length, 50_000)
+})
+
+test('hop rings grow outwards and make room for their dots', () => {
+    const radii = hopRingRadii([1, 100, 3])
+
+    assert.equal(radii[0], 0)
+    assert.ok(2 * Math.PI * radii[1] >= 100 * 14 - 1e-6)
+    assert.ok(radii[2] > radii[1])
+    closeTo(Math.hypot(ringPoint(3, 8, 50).x, ringPoint(3, 8, 50).z), 50)
 })
 
 test('severity bands and colours follow the configured thresholds', () => {

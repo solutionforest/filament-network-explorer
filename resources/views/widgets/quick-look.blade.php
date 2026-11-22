@@ -1,8 +1,8 @@
 <x-filament-widgets::widget>
-    <x-filament::section :heading="$this->getHeading()">
-        <div style="display: grid; gap: .75rem;">
+    <x-filament::section :heading="$this->getHeading()" :description="$this->getDescription()">
+        <div class="fi-ne-picker">
             @if ($this->canSearch())
-                <x-filament::input.wrapper prefix-icon="heroicon-o-magnifying-glass">
+                <x-filament::input.wrapper :prefix-icon="\Filament\Support\Icons\Heroicon::OutlinedMagnifyingGlass">
                     <x-filament::input
                         type="search"
                         wire:model.live.debounce.300ms="search"
@@ -15,20 +15,19 @@
             @php($nodes = $this->getNodes())
 
             @if ($nodes === [])
-                <p style="font-size: .875rem; opacity: .75;">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get('quick_look.empty') }}</p>
+                <p class="fi-ne-muted">{{ \SolutionForest\FilamentNetworkExplorer\Support\Text::get($this->search === '' ? 'quick_look.empty' : 'quick_look.no_match') }}</p>
             @else
-                <ul style="display: grid; gap: .25rem;">
+                <ul>
                     @foreach ($nodes as $node)
-                        <li wire:key="quick-look-{{ $node['key'] }}" style="display: flex; align-items: center; justify-content: space-between; gap: .5rem;">
-                            <x-filament::link
-                                tag="button"
+                        <li wire:key="quick-look-{{ $node['key'] }}">
+                            <button
                                 type="button"
-                                icon="heroicon-o-eye"
+                                class="fi-ne-picker-item"
                                 wire:click="mountAction('quickLook', { node: {{ \Illuminate\Support\Js::from($node['key']) }} })"
                             >
-                                {{ $node['label'] }}
-                            </x-filament::link>
-                            <x-filament::badge color="gray">{{ number_format($node['metric']) }}</x-filament::badge>
+                                <span class="fi-ne-picker-name">{{ $node['label'] }}</span>
+                                <x-filament::badge color="gray">{{ number_format($node['metric']) }}</x-filament::badge>
+                            </button>
                         </li>
                     @endforeach
                 </ul>

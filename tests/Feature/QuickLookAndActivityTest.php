@@ -140,7 +140,8 @@ it('opens the quick look dialog from the widget', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('admin'));
 
     $widget = Livewire::test(QuickLookWidget::class, ['graph' => 'referrals'])
-        ->assertSee('Quick look · Referrals')
+        ->assertSee('Referrals')
+        ->assertSee('Largest downstream first')
         ->set('search', '4')
         ->assertSee("node: '4'", false)
         ->assertDontSee("node: '2'", false)
@@ -151,8 +152,14 @@ it('opens the quick look dialog from the widget', function (): void {
 
     expect($html)->toContain('Direct referrals')
         ->and($html)->toContain('Coffee voucher')
-        ->and($html)->toContain('Open full view')
-        ->and($html)->toContain('focus=1');
+        ->and($html)->not->toContain('Open full view');
+
+    // "Open full view" sits in the modal footer, next to Close.
+    $footer = array_values($widget->instance()->getMountedAction()?->getExtraModalFooterActions() ?? []);
+
+    expect($footer)->toHaveCount(1)
+        ->and($footer[0]->getLabel())->toBe('Open full view')
+        ->and($footer[0]->getUrl())->toContain('focus=1');
 });
 
 function quickLookModalHtml(mixed $widget): string
@@ -169,14 +176,14 @@ it('hides raw ids in the client quick look widget', function (): void {
     $handle = app(ClientIdCodec::class)->handle('1');
 
     $widget = Livewire::test(QuickLookWidget::class, ['graph' => 'referrals'])
-        ->assertSee('redacted-')
+        ->assertSee(app(ClientIdCodec::class)->label('1'))
         ->assertDontSee("node: '1'", false)
         ->mountAction('quickLook', ['node' => $handle]);
 
     $html = quickLookModalHtml($widget);
 
     expect($html)->toContain('Direct referrals')
-        ->and($html)->toContain(app(ClientIdCodec::class)->redact('2'));
+        ->and($html)->toContain(app(ClientIdCodec::class)->label('2'));
 });
 
 it('renders the quick look page', function (): void {

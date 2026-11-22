@@ -11,6 +11,7 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Widgets\Widget;
 use Livewire\Attributes\Locked;
 use SolutionForest\FilamentNetworkExplorer\Actions\QuickLookAction;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
@@ -55,7 +56,24 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
 
     public function getHeading(): string
     {
-        return Text::get('quick_look.widget_heading', ['graph' => ucfirst(str_replace(['-', '_'], ' ', $this->getGraphName()))]);
+        return Text::get('quick_look.widget_heading', ['graph' => ucfirst(str_replace('_', ' ', $this->getGraphName()))]);
+    }
+
+    /**
+     * What the number beside each node counts.
+     */
+    public function getDescription(): ?string
+    {
+        $graph = $this->getGraphName();
+        $graphs = app(GraphManager::class);
+
+        if (! $graphs->has($graph)) {
+            return null;
+        }
+
+        $text = Text::getOr('quick_look.metric.'.$graphs->get($graph)->kindName(), '');
+
+        return $text === '' ? null : $text;
     }
 
     /**
@@ -75,7 +93,7 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
         foreach (app(QuickLookService::class)->find($this->getGraphName(), $redact ? '' : $this->search, $this->limit) as $node) {
             $nodes[] = [
                 'key' => $redact ? $codec->handle($node['id']) : $node['id'],
-                'label' => $redact ? $codec->redact($node['id']) : $node['id'],
+                'label' => $redact ? $codec->label($node['id']) : $node['id'],
                 'metric' => $node['metric'],
             ];
         }

@@ -37,6 +37,15 @@ final class ClientIdCodec
     }
 
     /**
+     * The short form of `redact()` that people read on screen. For display
+     * only: look-ups use the handle.
+     */
+    public function label(string $id): string
+    {
+        return '#'.substr($this->redact($id), strlen(self::REDACT_PREFIX), 8);
+    }
+
+    /**
      * Deterministic authenticated encryption (synthetic IV): the IV is a keyed
      * MAC of the plaintext, so equal ids yield equal handles and any tampering
      * fails the MAC check on resolve.

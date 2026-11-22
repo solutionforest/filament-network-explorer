@@ -6,6 +6,7 @@ namespace Workbench\App\Filament\Resources\FollowPeople;
 
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use SolutionForest\FilamentNetworkExplorer\Actions\RelatedGraphAction;
@@ -21,6 +22,8 @@ final class FollowPersonResource extends Resource
     protected static ?string $model = FollowPerson::class;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Fraud';
+
+    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedTableCells;
 
     protected static ?string $navigationLabel = 'Follow people';
 

@@ -83,19 +83,82 @@ export function layerY(depth, maxDepth, spacing = 26) {
 }
 
 /**
- * Spreads `count` nodes on a disc so a single referral layer reads as a ring
- * instead of a stacked line.
+ * Radial tree: every branch owns a slice of the circle as wide as its leaves,
+ * so a child sits beside its parent and branches do not cross. Depth pushes a
+ * node outwards and down. Safe for cycles and very deep chains.
+ *
+ * @param depths depth per node index
+ * @param edges  `[parent, child]` index pairs
  */
-export function layerSpread(index, count, radius = 40) {
-    const total = Math.max(1, Math.floor(Number(count) || 1))
-    const i = clamp(Math.floor(Number(index) || 0), 0, total - 1)
-    const angle = i * GOLDEN_ANGLE
-    const distance = radius * Math.sqrt((i + 0.5) / total)
+export function radialTreePositions(depths, edges) {
+    const count = depths.length
+    const children = Array.from({ length: count }, () => [])
+    const parent = new Int32Array(count).fill(-1)
 
-    return {
-        x: Math.cos(angle) * distance,
-        z: Math.sin(angle) * distance,
+    for (const [from, to] of edges) {
+        if (from !== to && parent[to] === -1 && depths[to] > depths[from]) {
+            parent[to] = from
+            children[from].push(to)
+        }
     }
+
+    const roots = []
+    const order = []
+
+    for (let index = 0; index < count; index++) {
+        if (parent[index] === -1) {
+            roots.push(index)
+            order.push(index)
+        }
+    }
+
+    // Breadth first; the array grows while it is walked.
+    for (let index = 0; index < order.length; index++) {
+        for (const child of children[order[index]]) {
+            order.push(child)
+        }
+    }
+
+    const leaves = new Float64Array(count)
+
+    for (let index = order.length - 1; index >= 0; index--) {
+        const node = order[index]
+        leaves[node] = children[node].reduce((sum, child) => sum + leaves[child], 0) || 1
+    }
+
+    const total = roots.reduce((sum, node) => sum + leaves[node], 0) || 1
+    const start = new Float64Array(count)
+    let cursor = 0
+
+    for (const node of roots) {
+        start[node] = cursor
+        cursor += leaves[node]
+    }
+
+    for (const node of order) {
+        let offset = start[node]
+
+        for (const child of children[node]) {
+            start[child] = offset
+            offset += leaves[child]
+        }
+    }
+
+    const maxDepth = depths.reduce((max, depth) => (depth > max ? depth : max), 0)
+    const step = Math.max(28, Math.min((total * 14) / (Math.PI * 2 * Math.max(1, maxDepth)), Math.sqrt(total) * 14))
+    // A single root is the centre; several share an inner circle.
+    const inner = depths.filter((depth) => depth === 0).length > 1 ? 1 : 0
+
+    return depths.map((depth, node) => {
+        const angle = ((start[node] + leaves[node] / 2) / total) * Math.PI * 2
+        const radius = (depth + inner) * step
+
+        return {
+            x: Math.cos(angle) * radius,
+            y: layerY(depth, maxDepth, step * 0.35),
+            z: Math.sin(angle) * radius,
+        }
+    })
 }
 
 export function severityFor(attributeCount, thresholds = {}) {
@@ -114,7 +177,7 @@ export function severityFor(attributeCount, thresholds = {}) {
     return 'normal'
 }
 
-const SEVERITY_COLOURS = {
+export const SEVERITY_COLOURS = {
     critical: '#ef4444',
     warning: '#f59e0b',
     normal: '#3b82f6',
@@ -124,28 +187,35 @@ export function entityColor(attributeCount, thresholds = {}) {
     return SEVERITY_COLOURS[severityFor(attributeCount, thresholds)] ?? SEVERITY_COLOURS.normal
 }
 
+export const REFERRAL_COLOURS = {
+    root: '#a855f7',
+    self: '#ef4444',
+    shared: '#3b82f6',
+    normal: '#94a3b8',
+}
+
 /**
  * Referral node colour: purple roots, red self-referrals, blue nodes flagged as
  * on a shared entity, grey otherwise.
  */
 export function referralColor(node = {}) {
     if (node.isRoot) {
-        return '#a855f7'
+        return REFERRAL_COLOURS.root
     }
 
     if (node.selfReferral) {
-        return '#ef4444'
+        return REFERRAL_COLOURS.self
     }
 
     if (node.onSharedEntity) {
-        return '#3b82f6'
+        return REFERRAL_COLOURS.shared
     }
 
-    return '#94a3b8'
+    return REFERRAL_COLOURS.normal
 }
 
 const EDGE_COLD = '#8aa0b8'
-const EDGE_HOT = '#e23b4e'
+export const EDGE_HOT = '#e23b4e'
 
 /**
  * Edge weight encoded as a red/blue blend. Merged line segments share a single
@@ -219,7 +289,7 @@ export function followRadius(inDegree, outDegree, isRoot = false) {
     return Math.min(radius, 16)
 }
 
-const FOLLOW_COLOURS = {
+export const FOLLOW_COLOURS = {
     root: '#a855f7',
     mutual: '#22c55e',
     outward: '#ef4444',
@@ -247,22 +317,29 @@ export function followColor({ isRoot = false, mutualCount = 0, outDegree = 0, in
 }
 
 /**
- * Position on the ring for a given hop distance from the ego root. Hop 0 is
- * the centre; each further hop is a wider ring in the x/z plane.
+ * Ring radius per hop: wide enough for the dots on it, and always outside the
+ * ring before it.
  */
-export function egoRingPoint(index, count, hop, spacing = 34) {
-    const total = Math.max(1, Math.floor(Number(count) || 1))
-    const i = clamp(Math.floor(Number(index) || 0), 0, total - 1)
-    const distance = Math.max(0, Number(hop) || 0) * Math.max(1, Number(spacing) || 1)
-    const angle = i * GOLDEN_ANGLE
+export function hopRingRadii(counts) {
+    let radius = 0
 
-    return {
-        x: Math.cos(angle) * distance,
-        y: 0,
-        z: Math.sin(angle) * distance,
-    }
+    return counts.map((count, hop) => {
+        if (hop > 0) {
+            radius = Math.max(radius + 60, (Math.max(0, count) * 14) / (Math.PI * 2))
+        }
+
+        return radius
+    })
 }
 
+/**
+ * Evenly spaced point on a ring in the x/z plane.
+ */
+export function ringPoint(index, count, radius) {
+    const angle = (index / Math.max(1, count)) * Math.PI * 2
+
+    return { x: Math.cos(angle) * radius, y: 0, z: Math.sin(angle) * radius }
+}
 
 /**
  * Radius of a player node in a shared graph: how many things they took part in
@@ -276,7 +353,7 @@ export function coPlayRadius(sharedCount, partnerCount = 0) {
     return Math.min(radius, 18)
 }
 
-const SHARED_COLOURS = {
+export const SHARED_COLOURS = {
     repeat: '#22c55e',
     solo: '#ef4444',
     normal: '#3b82f6',
