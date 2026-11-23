@@ -8,7 +8,7 @@ All notable changes to `filament-network-explorer` are documented here.
 
 - Laravel 12 is supported alongside Laravel 13.
 - Direct mode reads SQL views, so a graph can point at a filtered view of a host table.
-- The follow endpoints accept `?graph=` naming another registered directed graph, so one panel can show more than the configured follow graph.
+- The follow endpoints accept `?graph=` naming another directed graph that an explorer of the same panel shows, so one panel can show more than the configured follow graph. Any other graph answers 404.
 
 ## 0.14.0 - 2026-11-23
 
