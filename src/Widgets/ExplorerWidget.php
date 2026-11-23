@@ -71,6 +71,7 @@ abstract class ExplorerWidget extends Widget
         return [
             'kind' => static::getExplorerId(),
             'graph' => $plugin->getExplorer(static::getExplorerId())?->getGraph(),
+            'node_search' => ! app(GraphManager::class)->nodeCatalog()->isEmpty(),
             'mode' => $plugin->isClientView() ? 'client' : 'admin',
             'redact_identifiers' => $plugin->shouldRedactIdentifiers(),
             'thresholds' => [

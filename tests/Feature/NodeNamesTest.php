@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Facades\NetworkGraph;
 use SolutionForest\FilamentNetworkExplorer\Http\Payload\GraphPayloadFactory;
 use SolutionForest\FilamentNetworkExplorer\Tests\Fixtures\NamedPerson;
+use SolutionForest\FilamentNetworkExplorer\Widgets\ReferralNetworkExplorerWidget;
 
 uses(RefreshDatabase::class);
 
@@ -58,4 +59,16 @@ it('shows id and name, and search matches the columns you list', function (): vo
         ->and($byId->data['results'][0]['label'])->toBe('2 (Grace)')
         ->and(NetworkGraph::nodeCatalog()->searchColumns())->toBe(['name', 'email'])
         ->and($missing->data['results'])->toBe([]);
+});
+
+it('tells the browser whether names can be searched', function (): void {
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('admin'));
+    $widget = new ReferralNetworkExplorerWidget;
+
+    expect($widget->getRendererConfiguration()['node_search'])->toBeFalse();
+
+    Schema::create('named_people', fn (Blueprint $table) => $table->id());
+    NetworkGraph::nodes(NamedPerson::class)->search('name');
+
+    expect($widget->getRendererConfiguration()['node_search'])->toBeTrue();
 });

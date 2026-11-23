@@ -16,12 +16,14 @@ export const followExplorer = {
     },
 
     // A client panel only has handles, so there is no id to type there.
-    opener({ t, client }) {
-        return client ? null : { placeholder: t('search.person'), button: t('actions.open') }
+    // Only when there is no name search, which also matches ids.
+    opener({ t, client, nodeSearch }) {
+        return client || nodeSearch ? null : { placeholder: t('search.person'), button: t('actions.open') }
     },
 
-    search({ t, client }) {
-        return client ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
+    // Needs `NetworkGraph::nodes()`: without it there is nothing to search by.
+    search({ t, client, nodeSearch }) {
+        return client || !nodeSearch ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
     },
 
     overview(payload, { t, label, stat }) {

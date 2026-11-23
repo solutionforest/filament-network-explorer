@@ -15,8 +15,9 @@ export const referralExplorer = {
         ]
     },
 
-    search({ t, client }) {
-        return client ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
+    // Needs `NetworkGraph::nodes()`: without it there is nothing to search by.
+    search({ t, client, nodeSearch }) {
+        return client || !nodeSearch ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
     },
 
     overview(payload, { t, label, stat }) {
