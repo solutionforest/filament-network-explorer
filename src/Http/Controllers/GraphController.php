@@ -112,9 +112,7 @@ final class GraphController
 
     public function followOverview(Request $request): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $this->hasDirectedExplorer($p));
-
-        $graph = $this->registered($this->directedGraph($request));
+        $graph = $this->requestedGraph($request, GraphKind::Directed, $this->config->followGraph());
 
         return $this->serve(
             $request,
@@ -125,9 +123,7 @@ final class GraphController
 
     public function followEgo(Request $request, string $person): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $this->hasDirectedExplorer($p));
-
-        $graph = $this->registered($this->directedGraph($request));
+        $graph = $this->requestedGraph($request, GraphKind::Directed, $this->config->followGraph());
         $id = $this->resolveId($person);
         $hops = $request->integer('hops');
         $hops = $hops >= 1 ? min($hops, self::MAX_EGO_HOPS) : $this->config->followEgoHops();
@@ -200,28 +196,28 @@ final class GraphController
         return $id;
     }
 
-    private function directedGraph(Request $request): string
+    /**
+     * The graph named by `?graph=`, or the configured one.
+     *
+     * Only a graph an enabled explorer of this panel shows can be named, so the
+     * parameter cannot reach graphs that belong to other panels.
+     */
+    private function requestedGraph(Request $request, GraphKind $kind, string $default): string
     {
         $requested = $request->query('graph');
+        $graph = is_string($requested) && $requested !== '' ? $requested : $default;
 
-        if (is_string($requested)
-            && $this->graphs->has($requested)
-            && $this->graphs->get($requested)->kindName() === GraphKind::Directed->value) {
-            return $requested;
-        }
-
-        return $this->config->followGraph();
-    }
-
-    private function hasDirectedExplorer(NetworkExplorerPlugin $plugin): bool
-    {
-        foreach ($plugin->getEnabledExplorers() as $explorer) {
-            if ($explorer->getKind() === GraphKind::Directed->value) {
-                return true;
+        $this->authorizeRequest(function (NetworkExplorerPlugin $plugin) use ($graph, $kind): bool {
+            foreach ($plugin->getEnabledExplorers() as $explorer) {
+                if ($explorer->getGraph() === $graph && $explorer->getKind() === $kind->value) {
+                    return true;
+                }
             }
-        }
 
-        return false;
+            return false;
+        });
+
+        return $this->registered($graph);
     }
 
     private function registered(string $graph): string
