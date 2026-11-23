@@ -310,8 +310,9 @@ support caching headers (ETag, 304), and return 404 for unknown ids.
 | `clusters/{cluster}` | One group with its items and links. |
 | `networks/{network}` | One referral network with its people and invite links. |
 | `entities/{entity}/attributes` | One item and the details it has. |
-| `search?q=` | Search results. |
+| `search?q=` | Search results. Add `&graph=` to search the people of that graph by id and the columns given to `NetworkGraph::nodes()->search()`. |
 | `follows/overview` | Communities and the following insights. |
+| `…?graph=name` | On the follow and shared endpoints: read another graph of the same kind. Only a graph an explorer of this panel shows can be named; anything else is 404. |
 | `follows/people/{person}/ego?hops=2` | A bounded ego network around one person. |
 | `shared/overview` | Co-play group summaries and insights. |
 | `shared/groups/{group}` | One co-play group with bounded players and pairs. |

@@ -50,6 +50,19 @@ NetworkGraph::tree('referrals')
 3. `GraphManager::rebuild()` asks the source to rebuild, bumps the graph
    revision, clears that graph's cache, and fires `GraphRebuilt`.
 
+## Long-running workers
+
+Octane and queue workers keep singletons between requests and jobs. The graph
+manager is one, and so are the sources and the node catalog it holds.
+
+- Never memoise data in a property of a long-lived object. Use
+  `Support\RequestMemo`, which is scoped: it starts empty for every request
+  and every job.
+- Never resolve the config repository once and keep it. Resolve it on each
+  call, as `NetworkExplorerConfig` does.
+- `tests/Feature/LongRunningWorkerTest.php` simulates the next request with
+  `app()->forgetScopedInstances()`. Add a case there for any new memo.
+
 ## Cache
 
 `GraphCache` receives a `GraphCacheKey`. The key contains the panel, the
