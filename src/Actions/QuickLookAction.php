@@ -14,7 +14,6 @@ use SolutionForest\FilamentNetworkExplorer\Http\QuickLookUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
-use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\Text;
 
@@ -77,7 +76,7 @@ class QuickLookAction extends Action
 
     public function getQuickLook(): ?QuickLook
     {
-        if (! app(Authorization::class)->allows()) {
+        if (! $this->isAuthorized()) {
             return null;
         }
 

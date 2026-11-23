@@ -2,6 +2,19 @@
 
 All notable changes to `filament-network-explorer` are documented here.
 
+## 0.14.0 - 2026-11-23
+
+### Security
+
+- A panel with Filament tenancy shows no graphs, quick looks, table actions or
+  data until it calls `->sharedAcrossTenants()`. Before, every tenant saw the
+  same graph, because the bundled tables have no tenant column.
+
+### Upgrade notes
+
+- Tenant panels: add `->sharedAcrossTenants()` if every tenant should keep
+  seeing the shared graph. Panels without tenancy are unchanged.
+
 ## 0.13.0 - 2026-11-22
 
 ### Changed
