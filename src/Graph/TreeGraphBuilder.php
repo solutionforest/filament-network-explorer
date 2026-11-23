@@ -61,4 +61,16 @@ final class TreeGraphBuilder
 
         return $this->apply($this->definition()->with(options: ['signup_key' => $key]));
     }
+
+    /**
+     * A 1/0 column that marks a node as a self-referral without making it its own parent.
+     */
+    public function selfKey(string $key): static
+    {
+        if (trim($key) === '') {
+            throw new InvalidArgumentException('Tree graph self key must not be empty.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['self_key' => $key]));
+    }
 }

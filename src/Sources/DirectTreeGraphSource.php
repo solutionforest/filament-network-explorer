@@ -6,6 +6,7 @@ namespace SolutionForest\FilamentNetworkExplorer\Sources;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphQuickLookSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
@@ -252,10 +253,21 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
 
         $keyName = $model->getKeyName();
         $parentKey = $this->graph->parentKey;
+        $selfKey = $this->graph->stringOption('self_key');
+
+        if ($selfKey !== null && ! Schema::hasColumn($table, $selfKey)) {
+            $selfKey = null;
+        }
+
         $cap = $this->config->directMaxNodes();
+        $columns = [$keyName, $parentKey];
+
+        if ($selfKey !== null) {
+            $columns[] = $selfKey;
+        }
 
         $rows = DB::table($table)
-            ->select([$keyName, $parentKey])
+            ->select($columns)
             ->orderBy($keyName)
             ->limit($cap + 1)
             ->get();
@@ -265,6 +277,7 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
         }
 
         $parents = [];
+        $self = [];
 
         foreach ($rows as $row) {
             $data = Row::toArray($row);
@@ -276,7 +289,13 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
 
             $parent = Row::id($data, $parentKey);
             $parents[$id] = $parent === '' ? null : $parent;
+
+            if ($selfKey !== null && Row::int($data, $selfKey) === 1) {
+                $self[$id] = true;
+            }
         }
+
+        RequestMemo::current()->put('direct:self:'.$this->graph->name, $self);
 
         return $parents;
     }
@@ -425,6 +444,8 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
         /** @var array<string, string|null> $effective */
         $effective = [];
         $self = [];
+        $flagged = RequestMemo::current()->get('direct:self:'.$this->graph->name);
+        $flagged = is_array($flagged) ? $flagged : [];
 
         foreach ($ids as $id) {
             $parent = $parents[$id] ?? null;
@@ -435,7 +456,7 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
                 $effective[$id] = $parent;
             }
 
-            $self[$id] = $parent !== null && $parent === $id;
+            $self[$id] = ($parent !== null && $parent === $id) || isset($flagged[$id]);
         }
 
         $cycle = [];
