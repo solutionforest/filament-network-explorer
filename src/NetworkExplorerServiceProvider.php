@@ -27,6 +27,7 @@ use SolutionForest\FilamentNetworkExplorer\Support\GraphRevision as CachedGraphR
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 use SolutionForest\FilamentNetworkExplorer\Support\NullFollowGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Support\NullSharedGraphSource;
+use SolutionForest\FilamentNetworkExplorer\Support\RequestMemo;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -73,6 +74,7 @@ final class NetworkExplorerServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
+        $this->app->scoped(RequestMemo::class);
         $this->app->singleton(NetworkExplorerConfig::class, static fn (): NetworkExplorerConfig => new NetworkExplorerConfig);
 
         $this->app->bind(EntityGraphSource::class, ReadModelEntityGraphSource::class);

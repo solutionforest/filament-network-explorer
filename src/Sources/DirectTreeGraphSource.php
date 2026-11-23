@@ -22,6 +22,7 @@ use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookRelation;
 use SolutionForest\FilamentNetworkExplorer\Sources\Directed\UnionFind;
 use SolutionForest\FilamentNetworkExplorer\Support\LiveTableRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\RequestMemo;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
 /**
@@ -39,11 +40,6 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
  */
 final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, ReferralGraphSource
 {
-    private bool $parentsLoaded = false;
-
-    /** @var array<string, string|null>|null */
-    private ?array $parentMap = null;
-
     public function __construct(
         private readonly GraphDefinition $graph,
         private readonly NetworkExplorerConfig $config,
@@ -237,14 +233,9 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
      */
     private function parents(): ?array
     {
-        if ($this->parentsLoaded) {
-            return $this->parentMap;
-        }
-
-        $this->parentsLoaded = true;
-        $this->parentMap = $this->loadParents();
-
-        return $this->parentMap;
+        // Per request: this source lives in the graph manager, which a
+        // long-running worker keeps, and direct mode must stay live.
+        return RequestMemo::current()->remember('direct:loadParents:'.$this->graph->name, fn (): ?array => $this->loadParents());
     }
 
     /**

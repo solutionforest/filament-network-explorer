@@ -22,6 +22,7 @@ use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookRelation;
 use SolutionForest\FilamentNetworkExplorer\Sources\Directed\UnionFind;
 use SolutionForest\FilamentNetworkExplorer\Support\LiveTableRevision;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
+use SolutionForest\FilamentNetworkExplorer\Support\RequestMemo;
 use SolutionForest\FilamentNetworkExplorer\Support\Row;
 
 /**
@@ -39,11 +40,6 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
 final class DirectSharedGraphSource implements GraphQuickLookSource, GraphSource, SharedGraphSource
 {
     private const GROUP_LIMIT = 100;
-
-    private bool $scanned = false;
-
-    /** @var array{pairs: array<string, array{a: string, b: string, weight: int}>, shared: array<string, int>, partners: array<string, int>, repeats: array<string, int>, groups: list<list<string>>}|null */
-    private ?array $scanCache = null;
 
     public function __construct(
         private readonly GraphDefinition $graph,
@@ -248,14 +244,9 @@ final class DirectSharedGraphSource implements GraphQuickLookSource, GraphSource
      */
     private function scan(): ?array
     {
-        if ($this->scanned) {
-            return $this->scanCache;
-        }
-
-        $this->scanned = true;
-        $this->scanCache = $this->loadScan();
-
-        return $this->scanCache;
+        // Per request: this source lives in the graph manager, which a
+        // long-running worker keeps, and direct mode must stay live.
+        return RequestMemo::current()->remember('direct:loadScan:'.$this->graph->name, fn (): ?array => $this->loadScan());
     }
 
     /**

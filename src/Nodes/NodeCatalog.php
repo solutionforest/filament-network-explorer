@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use SolutionForest\FilamentNetworkExplorer\Support\Like;
+use SolutionForest\FilamentNetworkExplorer\Support\RequestMemo;
 
 /**
  * Display names and column search for the people a graph draws.
@@ -21,11 +22,10 @@ use SolutionForest\FilamentNetworkExplorer\Support\Like;
  */
 final class NodeCatalog
 {
+    private const MEMO = 'node-label:';
+
     /** @var array<class-string<Model>, array{format: string, search: list<string>}> */
     private array $records = [];
-
-    /** @var array<string, string|null> */
-    private array $cache = [];
 
     /**
      * @param  class-string<Model>  $model
@@ -57,7 +57,7 @@ final class NodeCatalog
             'format' => $format,
             'search' => array_values($columns),
         ];
-        $this->cache = [];
+        RequestMemo::current()->forget(self::MEMO);
     }
 
     public function isEmpty(): bool
@@ -99,7 +99,7 @@ final class NodeCatalog
         foreach ($ids as $id) {
             $id = trim((string) $id);
 
-            if ($id !== '' && ! array_key_exists($id, $this->cache)) {
+            if ($id !== '' && ! $this->isCached($id)) {
                 $missing[$id] = $id;
             }
         }
@@ -112,7 +112,7 @@ final class NodeCatalog
 
         foreach ($ids as $id) {
             $id = trim((string) $id);
-            $label = $this->cache[$id] ?? null;
+            $label = $this->cached($id);
 
             if ($label !== null && $label !== '') {
                 $labels[$id] = $label;
@@ -161,7 +161,7 @@ final class NodeCatalog
 
                 $label = $this->format($record['format'], $key, $row);
                 $matches[$id] = ['id' => $id, 'label' => $label !== '' ? $label : $id];
-                $this->cache[$id] = $matches[$id]['label'];
+                $this->cache($id, $matches[$id]['label']);
 
                 if (count($matches) >= $limit) {
                     return array_values($matches);
@@ -226,7 +226,7 @@ final class NodeCatalog
     private function load(array $ids): void
     {
         foreach ($ids as $id) {
-            $this->cache[$id] = null;
+            $this->cache($id, null);
         }
 
         foreach ($this->records as $model => $record) {
@@ -242,7 +242,7 @@ final class NodeCatalog
             foreach ($rows as $row) {
                 $id = self::scalar($row->getAttribute($key));
                 $label = $this->format($record['format'], $key, $row);
-                $this->cache[$id] = $label !== '' ? $label : $id;
+                $this->cache($id, $label !== '' ? $label : $id);
             }
         }
     }
@@ -265,6 +265,28 @@ final class NodeCatalog
         }
 
         return array_values($columns);
+    }
+
+    /**
+     * Names are remembered for one request only. This catalog lives in the
+     * graph manager, which Octane and queue workers keep, so a renamed person
+     * shows the new name on the next request.
+     */
+    private function cache(string $id, ?string $label): void
+    {
+        RequestMemo::current()->put(self::MEMO.$id, $label);
+    }
+
+    private function isCached(string $id): bool
+    {
+        return RequestMemo::current()->has(self::MEMO.$id);
+    }
+
+    private function cached(string $id): ?string
+    {
+        $label = RequestMemo::current()->get(self::MEMO.$id);
+
+        return is_string($label) ? $label : null;
     }
 
     private function format(string $format, string $key, Model $row): string
