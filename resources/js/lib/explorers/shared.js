@@ -15,6 +15,10 @@ export const sharedExplorer = {
         ]
     },
 
+    search({ t, client }) {
+        return client ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
+    },
+
     overview(payload, { t, label, stat }) {
         const { groups = [], insights = {}, totals = {} } = payload.shared ?? {}
         const rules = [{ label: t('insights.min_shared'), value: formatCount(totals.min_shared) }]

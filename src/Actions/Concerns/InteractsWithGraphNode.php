@@ -6,6 +6,7 @@ namespace SolutionForest\FilamentNetworkExplorer\Actions\Concerns;
 
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\Support\Authorization;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
@@ -67,7 +68,11 @@ trait InteractsWithGraphNode
 
     protected function displayId(string $id): string
     {
-        return $id !== '' && $this->redacts() ? app(ClientIdCodec::class)->label($id) : $id;
+        if ($id !== '' && $this->redacts()) {
+            return app(ClientIdCodec::class)->label($id);
+        }
+
+        return app(GraphManager::class)->nodeCatalog()->label($id) ?? $id;
     }
 
     protected function redacts(): bool

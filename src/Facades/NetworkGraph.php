@@ -18,6 +18,8 @@ use SolutionForest\FilamentNetworkExplorer\Graph\GraphDefinition;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Graph\SharedGraphBuilder;
 use SolutionForest\FilamentNetworkExplorer\Graph\TreeGraphBuilder;
+use SolutionForest\FilamentNetworkExplorer\Nodes\NodeBuilder;
+use SolutionForest\FilamentNetworkExplorer\Nodes\NodeCatalog;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 
 /**
@@ -39,6 +41,8 @@ use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
  * @method static string revisionFor(string ...$graphs)
  * @method static ReferralGraphSource referralSource()
  * @method static FollowGraphSource followSource(?string $name = null)
+ * @method static NodeBuilder nodes(string $model)
+ * @method static NodeCatalog nodeCatalog()
  * @method static GraphRebuildResult rebuild(string $graph, bool $full = false)
  * @method static GraphCache cache()
  * @method static ActivityBuilder activity(string $name)

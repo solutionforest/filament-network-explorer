@@ -40,6 +40,11 @@ final class DirectSharedGraphSource implements GraphQuickLookSource, GraphSource
 {
     private const GROUP_LIMIT = 100;
 
+    private bool $scanned = false;
+
+    /** @var array{pairs: array<string, array{a: string, b: string, weight: int}>, shared: array<string, int>, partners: array<string, int>, repeats: array<string, int>, groups: list<list<string>>}|null */
+    private ?array $scanCache = null;
+
     public function __construct(
         private readonly GraphDefinition $graph,
         private readonly NetworkExplorerConfig $config,
@@ -242,6 +247,21 @@ final class DirectSharedGraphSource implements GraphQuickLookSource, GraphSource
      * @return array{pairs: array<string, array{a: string, b: string, weight: int}>, shared: array<string, int>, partners: array<string, int>, repeats: array<string, int>, groups: list<list<string>>}|null
      */
     private function scan(): ?array
+    {
+        if ($this->scanned) {
+            return $this->scanCache;
+        }
+
+        $this->scanned = true;
+        $this->scanCache = $this->loadScan();
+
+        return $this->scanCache;
+    }
+
+    /**
+     * @return array{pairs: array<string, array{a: string, b: string, weight: int}>, shared: array<string, int>, partners: array<string, int>, repeats: array<string, int>, groups: list<list<string>>}|null
+     */
+    private function loadScan(): ?array
     {
         $table = $this->table();
         $node = $this->graph->nodeKey;

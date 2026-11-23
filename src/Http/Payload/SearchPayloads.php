@@ -8,6 +8,7 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\GraphSearch;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Data\SearchResult;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
+use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Support\ClientIdCodec;
 use SolutionForest\FilamentNetworkExplorer\Support\NetworkExplorerConfig;
 
@@ -23,8 +24,51 @@ final readonly class SearchPayloads extends Payloads
         NetworkExplorerConfig $config,
         ClientIdCodec $codec,
         private GraphSearch $search,
+        private QuickLookService $lookups,
     ) {
         parent::__construct($graphs, $config, $codec);
+    }
+
+    /**
+     * People on one graph, matched by id or the columns registered with `nodes()`.
+     *
+     * The result id is the id that explorer opens (the person, or their network
+     * or group). `context` is the person when those differ.
+     */
+    public function nodeSearch(string $graph, string $query, bool $redact): GraphPayload
+    {
+        $items = [];
+
+        if (! $redact && $query !== '') {
+            foreach ($this->graphs->nodeCatalog()->search($query, self::SEARCH_LIMIT) as $match) {
+                $focus = $this->lookups->focusId($graph, $match['id']);
+
+                if ($focus === null) {
+                    continue;
+                }
+
+                $item = [
+                    'type' => 'user',
+                    'id' => $focus,
+                    'label' => $match['label'],
+                ];
+
+                if ($match['id'] !== $focus) {
+                    $item['context'] = $match['id'];
+                }
+
+                $items[] = $item;
+
+                if (count($items) >= self::SEARCH_LIMIT) {
+                    break;
+                }
+            }
+        }
+
+        return $this->payload([
+            'query' => $query,
+            'results' => $items,
+        ], $redact, $this->graphs->nodeCatalog()->revision());
     }
 
     public function search(string $query, bool $redact, bool $includeEntities = true, bool $includeReferrals = true): GraphPayload

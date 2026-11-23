@@ -15,6 +15,10 @@ export const referralExplorer = {
         ]
     },
 
+    search({ t, client }) {
+        return client ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
+    },
+
     overview(payload, { t, label, stat }) {
         const { networks = [], insights, totals = {} } = payload.referral ?? {}
         const highlights = [

@@ -108,6 +108,11 @@ NetworkGraph::directed('follows')->pivot('follows', from: 'follower_id', to: 'fo
 
 // Who plays with whom: players linked by the matches they share.
 NetworkGraph::shared('co-play')->pivot('match_players', node: 'user_id', via: 'match_id');
+
+// Show "26 (ada)" instead of the id, and let search match those columns.
+NetworkGraph::nodes(User::class)
+    ->label('{id} ({username})')
+    ->search('username', 'email');
 ```
 
 Then build the summary tables, and schedule the same command:

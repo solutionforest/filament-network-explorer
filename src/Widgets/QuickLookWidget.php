@@ -91,10 +91,13 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
         $codec = app(ClientIdCodec::class);
         $nodes = [];
 
-        foreach (app(QuickLookService::class)->find($this->getGraphName(), $redact ? '' : $this->search, $this->limit) as $node) {
+        $found = app(QuickLookService::class)->find($this->getGraphName(), $redact ? '' : $this->search, $this->limit);
+        $labels = $redact ? [] : app(GraphManager::class)->nodeCatalog()->labels(array_column($found, 'id'));
+
+        foreach ($found as $node) {
             $nodes[] = [
                 'key' => $redact ? $codec->handle($node['id']) : $node['id'],
-                'label' => $redact ? $codec->label($node['id']) : $node['id'],
+                'label' => $redact ? $codec->label($node['id']) : ($labels[$node['id']] ?? $node['id']),
                 'metric' => $node['metric'],
             ];
         }

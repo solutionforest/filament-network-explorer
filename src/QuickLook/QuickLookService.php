@@ -148,7 +148,33 @@ final class QuickLookService
             $nodes[] = ['id' => Row::string($data, 'node_id'), 'metric' => Row::int($data, $metric)];
         }
 
-        return $nodes === [] && $imported ? $this->imported->find($prefix, $limit) : $nodes;
+        if ($nodes === [] && $imported) {
+            return $this->imported->find($prefix, $limit);
+        }
+
+        if ($nodes === [] && $prefix !== '') {
+            return $this->namedNodes($graph, $prefix, $limit);
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * @return list<array{id: string, metric: int}>
+     */
+    private function namedNodes(string $graph, string $term, int $limit): array
+    {
+        $nodes = [];
+
+        foreach ($this->graphs->nodeCatalog()->search($term, $limit) as $match) {
+            if ($this->focusId($graph, $match['id']) === null) {
+                continue;
+            }
+
+            $nodes[] = ['id' => $match['id'], 'metric' => 0];
+        }
+
+        return $nodes;
     }
 
     /**

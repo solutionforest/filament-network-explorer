@@ -113,6 +113,7 @@ return [
             'entities' => 'Search entities',
             'entities_client' => 'Search model or OS',
             'person' => 'Open a person by id',
+            'people' => 'Search by id or name',
             'searching' => 'Searching…',
             'none' => 'No matches.',
         ],

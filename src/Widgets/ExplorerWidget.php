@@ -58,6 +58,7 @@ abstract class ExplorerWidget extends Widget
 
         return [
             'kind' => static::getExplorerId(),
+            'graph' => $plugin->getExplorer(static::getExplorerId())?->getGraph(),
             'mode' => $plugin->isClientView() ? 'client' : 'admin',
             'redact_identifiers' => $plugin->shouldRedactIdentifiers(),
             'thresholds' => [

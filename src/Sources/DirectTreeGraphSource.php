@@ -39,6 +39,11 @@ use SolutionForest\FilamentNetworkExplorer\Support\Row;
  */
 final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, ReferralGraphSource
 {
+    private bool $parentsLoaded = false;
+
+    /** @var array<string, string|null>|null */
+    private ?array $parentMap = null;
+
     public function __construct(
         private readonly GraphDefinition $graph,
         private readonly NetworkExplorerConfig $config,
@@ -231,6 +236,21 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
      * @return array<string, string|null>|null
      */
     private function parents(): ?array
+    {
+        if ($this->parentsLoaded) {
+            return $this->parentMap;
+        }
+
+        $this->parentsLoaded = true;
+        $this->parentMap = $this->loadParents();
+
+        return $this->parentMap;
+    }
+
+    /**
+     * @return array<string, string|null>|null
+     */
+    private function loadParents(): ?array
     {
         $table = $this->table();
         $model = $this->model();

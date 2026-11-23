@@ -91,6 +91,27 @@ final class GraphController
 
     public function search(Request $request): Response
     {
+        $requested = $request->query('graph');
+
+        if (is_string($requested) && $requested !== '') {
+            $graph = $this->registered($requested);
+            $this->authorizeRequest(fn (NetworkExplorerPlugin $plugin): bool => $this->explorerShows($plugin, $graph));
+
+            $raw = $request->query('q', '');
+
+            if (! is_string($raw)) {
+                abort(422);
+            }
+
+            $query = mb_substr(trim($raw), 0, 64);
+
+            return $this->serve(
+                $request,
+                $this->cacheKey($graph, 'node-search:'.md5($query), $this->graphs->nodeCatalog()->revision()),
+                fn (): GraphPayload => $this->payloads->nodeSearch($graph, $query, $this->redact()),
+            );
+        }
+
         $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasEntityMap() || $p->hasReferralExplorer());
 
         $raw = $request->query('q', '');
@@ -213,6 +234,23 @@ final class GraphController
         return $this->config->followGraph();
     }
 
+    private function explorerShows(NetworkExplorerPlugin $plugin, string $graph): bool
+    {
+        if (! $this->graphs->has($graph)) {
+            return false;
+        }
+
+        $kind = $this->graphs->get($graph)->kindName();
+
+        foreach ($plugin->getEnabledExplorers() as $explorer) {
+            if ($explorer->getGraph() === $graph && $explorer->getKind() === $kind) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function hasDirectedExplorer(NetworkExplorerPlugin $plugin): bool
     {
         foreach ($plugin->getEnabledExplorers() as $explorer) {
@@ -262,6 +300,18 @@ final class GraphController
 
     private function respond(Request $request, GraphPayload $payload): Response
     {
+        if (! $this->redact()) {
+            $data = $this->graphs->nodeCatalog()->apply($payload->data);
+
+            if ($data !== $payload->data) {
+                $payload = new GraphPayload(
+                    revision: $payload->revision,
+                    etag: md5($payload->etag.'|'.json_encode($data['labels'] ?? [], JSON_THROW_ON_ERROR)),
+                    data: $data,
+                );
+            }
+        }
+
         $quotedEtag = '"'.$payload->etag.'"';
         $headers = ['Cache-Control' => 'private, no-cache'];
         $sent = $request->getETags();

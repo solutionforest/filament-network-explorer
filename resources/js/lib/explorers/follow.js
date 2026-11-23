@@ -20,6 +20,10 @@ export const followExplorer = {
         return client ? null : { placeholder: t('search.person'), button: t('actions.open') }
     },
 
+    search({ t, client }) {
+        return client ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
+    },
+
     overview(payload, { t, label, stat }) {
         const { communities = [], insights = {}, totals = {} } = payload.follow ?? {}
 

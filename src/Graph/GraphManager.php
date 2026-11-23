@@ -9,6 +9,7 @@ use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use SolutionForest\FilamentNetworkExplorer\Activity\ActivityBuilder;
 use SolutionForest\FilamentNetworkExplorer\Activity\ActivityDefinition;
@@ -20,6 +21,8 @@ use SolutionForest\FilamentNetworkExplorer\Contracts\ReferralGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Contracts\SharedGraphSource;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphRebuildResult;
 use SolutionForest\FilamentNetworkExplorer\Events\GraphRebuilt;
+use SolutionForest\FilamentNetworkExplorer\Nodes\NodeBuilder;
+use SolutionForest\FilamentNetworkExplorer\Nodes\NodeCatalog;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
 use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLookService;
 use SolutionForest\FilamentNetworkExplorer\Sources\DirectDirectedGraphSource;
@@ -56,7 +59,27 @@ final class GraphManager
     /** @var array<string, ActivityDefinition> */
     private array $activities = [];
 
-    public function __construct(private readonly Container $container) {}
+    private readonly NodeCatalog $nodeCatalog;
+
+    public function __construct(private readonly Container $container)
+    {
+        $this->nodeCatalog = new NodeCatalog;
+    }
+
+    /**
+     * How a node's id is shown, and which of its columns search can match.
+     *
+     * @param  class-string<Model>  $model
+     */
+    public function nodes(string $model): NodeBuilder
+    {
+        return new NodeBuilder($this->nodeCatalog, $model);
+    }
+
+    public function nodeCatalog(): NodeCatalog
+    {
+        return $this->nodeCatalog;
+    }
 
     /**
      * Register an activity stream (e.g. reward redemptions) for yearly insights.

@@ -21,6 +21,16 @@ NetworkGraph::shared('co-play')
     ->direct();
 ```
 
+Names are a separate registration. `{id}` is the model key, and it is always
+searchable. Extra columns match anywhere in the value. Client panels keep
+their short handles and do not search those columns.
+
+```php
+NetworkGraph::nodes(User::class)
+    ->label('{id} ({username})')
+    ->search('username');
+```
+
 Nothing else changes: point `network-explorer.referral_graph`,
 `follow_graph` or `shared_graph` at the graph and add it to the panel's graph
 list. There is no migration to run for it and `network-graph:rebuild` is a
