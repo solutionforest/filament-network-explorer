@@ -14,6 +14,7 @@ use SolutionForest\FilamentNetworkExplorer\Data\GraphCacheKey;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphPayload;
 use SolutionForest\FilamentNetworkExplorer\Data\GraphScope;
 use SolutionForest\FilamentNetworkExplorer\Explorers\EntityMapExplorer;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphKind;
 use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Http\Payload\GraphPayloadFactory;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
@@ -111,22 +112,18 @@ final class GraphController
 
     public function followOverview(Request $request): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasFollowExplorer());
-
-        $graph = $this->registered($this->config->followGraph());
+        $graph = $this->requestedGraph($request, GraphKind::Directed, $this->config->followGraph());
 
         return $this->serve(
             $request,
             $this->graphKey($graph, 'follow-overview'),
-            fn (): GraphPayload => $this->payloads->followOverview($this->scope(), $this->redact()),
+            fn (): GraphPayload => $this->payloads->followOverview($this->scope(), $this->redact(), $graph),
         );
     }
 
     public function followEgo(Request $request, string $person): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasFollowExplorer());
-
-        $graph = $this->registered($this->config->followGraph());
+        $graph = $this->requestedGraph($request, GraphKind::Directed, $this->config->followGraph());
         $id = $this->resolveId($person);
         $hops = $request->integer('hops');
         $hops = $hops >= 1 ? min($hops, self::MAX_EGO_HOPS) : $this->config->followEgoHops();
@@ -134,7 +131,7 @@ final class GraphController
         return $this->serve(
             $request,
             $this->graphKey($graph, 'follow-ego:'.$id.':'.$hops),
-            fn (): ?GraphPayload => $this->payloads->followEgo($id, $hops, $this->scope(), $this->redact()),
+            fn (): ?GraphPayload => $this->payloads->followEgo($id, $hops, $this->scope(), $this->redact(), $graph),
         );
     }
 
@@ -197,6 +194,30 @@ final class GraphController
         }
 
         return $id;
+    }
+
+    /**
+     * The graph named by `?graph=`, or the configured one.
+     *
+     * Only a graph an enabled explorer of this panel shows can be named, so the
+     * parameter cannot reach graphs that belong to other panels.
+     */
+    private function requestedGraph(Request $request, GraphKind $kind, string $default): string
+    {
+        $requested = $request->query('graph');
+        $graph = is_string($requested) && $requested !== '' ? $requested : $default;
+
+        $this->authorizeRequest(function (NetworkExplorerPlugin $plugin) use ($graph, $kind): bool {
+            foreach ($plugin->getEnabledExplorers() as $explorer) {
+                if ($explorer->getGraph() === $graph && $explorer->getKind() === $kind->value) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+
+        return $this->registered($graph);
     }
 
     private function registered(string $graph): string

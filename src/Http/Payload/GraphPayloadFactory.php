@@ -76,14 +76,14 @@ final readonly class GraphPayloadFactory extends Payloads
         return $this->search->search($query, $redact, $includeEntities, $includeReferrals);
     }
 
-    public function followOverview(GraphScope $scope, bool $redact): GraphPayload
+    public function followOverview(GraphScope $scope, bool $redact, ?string $graph = null): GraphPayload
     {
-        return $this->follow->followOverview($scope, $redact);
+        return $this->follow->followOverview($scope, $redact, $graph);
     }
 
-    public function followEgo(string $person, int $hops, GraphScope $scope, bool $redact): ?GraphPayload
+    public function followEgo(string $person, int $hops, GraphScope $scope, bool $redact, ?string $graph = null): ?GraphPayload
     {
-        return $this->follow->followEgo($person, $hops, $scope, $redact);
+        return $this->follow->followEgo($person, $hops, $scope, $redact, $graph);
     }
 
     public function sharedOverview(GraphScope $scope, bool $redact): GraphPayload

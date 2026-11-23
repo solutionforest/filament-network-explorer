@@ -319,9 +319,9 @@ final class GraphManager
      * `FollowGraphSource` it is used; otherwise the null source answers with
      * an empty dataset.
      */
-    public function followSource(): FollowGraphSource
+    public function followSource(?string $name = null): FollowGraphSource
     {
-        $name = $this->container->make(NetworkExplorerConfig::class)->followGraph();
+        $name ??= $this->container->make(NetworkExplorerConfig::class)->followGraph();
 
         if ($this->has($name)) {
             $source = $this->source($name);

@@ -29,13 +29,38 @@ final class NetworkExplorerConfig
             return true;
         }
 
-        if (! Schema::hasTable($table)) {
+        if (! Schema::hasTable($table) && ! $this->hasView($table)) {
             return false;
         }
 
         $this->existingTables[$table] = true;
 
         return true;
+    }
+
+    /**
+     * Laravel's hasTable() only matches base tables. Direct mode also reads views.
+     */
+    private function hasView(string $table): bool
+    {
+        $connection = Schema::getConnection();
+        $name = $connection->getTablePrefix().$table;
+
+        if ($connection->getDriverName() === 'sqlite') {
+            return $connection->select(
+                "select 1 from sqlite_master where name = ? and type = 'view' limit 1",
+                [$name],
+            ) !== [];
+        }
+
+        if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return false;
+        }
+
+        return $connection->select(
+            "select 1 from information_schema.tables where table_schema = ? and table_name = ? and table_type = 'VIEW' limit 1",
+            [$connection->getDatabaseName(), $name],
+        ) !== [];
     }
 
     public function clientView(): bool

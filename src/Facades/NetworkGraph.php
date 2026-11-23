@@ -38,7 +38,7 @@ use SolutionForest\FilamentNetworkExplorer\QuickLook\QuickLook;
  * @method static string revision(string $graph)
  * @method static string revisionFor(string ...$graphs)
  * @method static ReferralGraphSource referralSource()
- * @method static FollowGraphSource followSource()
+ * @method static FollowGraphSource followSource(?string $name = null)
  * @method static GraphRebuildResult rebuild(string $graph, bool $full = false)
  * @method static GraphCache cache()
  * @method static ActivityBuilder activity(string $name)

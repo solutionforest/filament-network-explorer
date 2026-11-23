@@ -24,9 +24,9 @@ final readonly class FollowPayloads extends Payloads
         return $this->graphs->has($name) ? $this->graphs->revision($name) : 'none';
     }
 
-    public function followOverview(GraphScope $scope, bool $redact): GraphPayload
+    public function followOverview(GraphScope $scope, bool $redact, ?string $graph = null): GraphPayload
     {
-        $source = $this->follow();
+        $source = $this->follow($graph);
         $communities = [];
         $memberTotal = 0;
 
@@ -51,12 +51,12 @@ final readonly class FollowPayloads extends Payloads
             ],
         ];
 
-        return $this->payload($data, $redact, $this->registeredRevision($this->config->followGraph()));
+        return $this->payload($data, $redact, $this->registeredRevision($graph ?? $this->config->followGraph()));
     }
 
-    public function followEgo(string $person, int $hops, GraphScope $scope, bool $redact): ?GraphPayload
+    public function followEgo(string $person, int $hops, GraphScope $scope, bool $redact, ?string $graph = null): ?GraphPayload
     {
-        $ego = $this->follow()->ego($person, $hops, $scope);
+        $ego = $this->follow($graph)->ego($person, $hops, $scope);
 
         if (! $ego instanceof EgoNetwork) {
             return null;
@@ -95,7 +95,7 @@ final readonly class FollowPayloads extends Payloads
             ],
         ];
 
-        return $this->payload($data, $redact, $this->registeredRevision($this->config->followGraph()));
+        return $this->payload($data, $redact, $this->registeredRevision($graph ?? $this->config->followGraph()));
     }
 
     /**
@@ -225,8 +225,8 @@ final readonly class FollowPayloads extends Payloads
         ];
     }
 
-    private function follow(): FollowGraphSource
+    private function follow(?string $graph = null): FollowGraphSource
     {
-        return $this->graphs->followSource();
+        return $this->graphs->followSource($graph);
     }
 }
