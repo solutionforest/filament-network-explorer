@@ -50,6 +50,10 @@ arch('graph facades never depend on filament')
     ->expect('SolutionForest\FilamentNetworkExplorer\Facades')
     ->not->toUse('Filament');
 
+arch('node names never depend on filament')
+    ->expect('SolutionForest\\FilamentNetworkExplorer\\Nodes')
+    ->not->toUse('Filament');
+
 arch('http payloads never depend on filament')
     ->expect('SolutionForest\FilamentNetworkExplorer\Http\Payload')
     ->not->toUse('Filament');
@@ -75,6 +79,7 @@ it('does not declare mutable static properties in core code', function (): void 
         'Concerns',
         'Facades',
         'Http/Payload',
+        'Nodes',
     ];
 
     foreach ($directories as $directory) {

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/solutionforest/filament-network-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/solutionforest/filament-network-explorer/actions/workflows/ci.yml)
 ![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white)
-![Laravel 12+](https://img.shields.io/badge/Laravel-12%2B-FF2D20?logo=laravel&logoColor=white)
+![Laravel 12 | 13](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20?logo=laravel&logoColor=white)
 ![Filament 5](https://img.shields.io/badge/Filament-5-FDAE4B)
 ![PHPStan level 10](https://img.shields.io/badge/PHPStan-level%2010-4F5B93)
 ![Tests: Pest](https://img.shields.io/badge/tests-Pest-F472B6)
