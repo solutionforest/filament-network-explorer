@@ -62,6 +62,10 @@ class NetworkExplorerPlugin extends Component implements Plugin
     /** @var array<string, bool|Closure> */
     protected array $explorerVisibility = [];
 
+    protected bool|Closure $isSharedAcrossTenants = false;
+
+    protected ?Panel $panel = null;
+
     final public function __construct(protected readonly NetworkExplorerConfig $config)
     {
         $this->explorers([
@@ -109,6 +113,8 @@ class NetworkExplorerPlugin extends Component implements Plugin
 
     public function register(Panel $panel): void
     {
+        $this->panel = $panel;
+
         $pages = [];
         $hasQuickLook = false;
 
@@ -195,6 +201,41 @@ class NetworkExplorerPlugin extends Component implements Plugin
     }
 
     public function isExplorerEnabled(string $id): bool
+    {
+        return ! $this->isBlockedByTenancy() && $this->isExplorerSwitchedOn($id);
+    }
+
+    /**
+     * Allow a panel with tenancy to show the graphs.
+     *
+     * The bundled sources do not filter by tenant, so every tenant sees the
+     * same data. Only call this when the data is meant to be shared, or when
+     * your own sources filter by `GraphScope::$tenantId`.
+     */
+    public function sharedAcrossTenants(bool|Closure $condition = true): static
+    {
+        $this->isSharedAcrossTenants = $condition;
+
+        return $this;
+    }
+
+    public function isSharedAcrossTenants(): bool
+    {
+        return (bool) $this->evaluate($this->isSharedAcrossTenants);
+    }
+
+    /**
+     * A tenant panel shows nothing until it opts in, so one tenant can never
+     * read another tenant's graph by default.
+     */
+    public function isBlockedByTenancy(): bool
+    {
+        $panel = $this->panel ?? Filament::getCurrentPanel();
+
+        return $panel instanceof Panel && $panel->hasTenancy() && ! $this->isSharedAcrossTenants();
+    }
+
+    protected function isExplorerSwitchedOn(string $id): bool
     {
         $explorer = $this->getExplorer($id);
 
@@ -422,6 +463,7 @@ class NetworkExplorerPlugin extends Component implements Plugin
     {
         $visibility = $this->explorerVisibility[$explorer->getId()] ?? $explorer->getVisibility();
 
-        return $visibility instanceof Closure || $this->isExplorerEnabled($explorer->getId());
+        // Tenancy may be configured after the plugin, so it is checked per request.
+        return $visibility instanceof Closure || $this->isExplorerSwitchedOn($explorer->getId());
     }
 }

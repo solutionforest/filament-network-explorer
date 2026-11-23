@@ -60,7 +60,9 @@ trait InteractsWithGraphNode
 
     public function isAuthorized(): bool
     {
-        return app(Authorization::class)->allows() && parent::isAuthorized();
+        return ! (NetworkExplorerPlugin::current()?->isBlockedByTenancy() ?? false)
+            && app(Authorization::class)->allows()
+            && parent::isAuthorized();
     }
 
     protected function displayId(string $id): string

@@ -258,10 +258,11 @@ name: `->bump('referrals')`.
 
 ### Things to know
 
-- **Multi-tenant apps**: caches are kept separate per panel and per Filament
-  tenant, and your data source receives the tenant id. The bundled tables have
-  no tenant column, so to separate tenants' data, write a data source that
-  filters by tenant.
+- **Multi-tenant apps**: a panel with tenancy shows nothing until you call
+  `->sharedAcrossTenants()`, because the bundled tables have no tenant column.
+  Caches are kept separate per panel and per tenant, and your data source
+  receives the tenant id in `GraphScope::$tenantId`. To separate tenants' data,
+  write a data source that filters by it, then opt in.
 - **Search** uses simple "contains" matching. That is fine for small and medium
   data. For very large data, connect `GraphSearch` to a proper search index.
 

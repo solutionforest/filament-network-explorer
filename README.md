@@ -205,6 +205,7 @@ carries an encrypted handle that only the server can read.
 | `entityMap(false)`, `referralExplorer(false)` | Hide a page. |
 | `followExplorer()`, `sharedExplorer()` | Show the following or co-play page. |
 | `quickLookPage(false)` | Hide the quick look page. |
+| `sharedAcrossTenants()` | Show the graphs in a panel with tenancy. See [Multi-tenant panels](#multi-tenant-panels). |
 | `navigationGroup('Fraud')` | Group the pages in the navigation. |
 | `cacheTtl(300)` | How long answers are cached, in seconds. |
 | `maxNodesPerView(5000)` | The most dots in one picture. |
@@ -232,20 +233,30 @@ A new explorer is one class with a page and a widget: see
 colours follow your panel's primary colour, and every `--ne-*` CSS variable
 can be overridden in your theme.
 
-## Multi-tenant panels
-
-> [!WARNING]
-> The bundled tables and sources do **not** separate tenants: every tenant of a
-> panel sees the same graph. Cache keys and `GraphScope` carry the tenant id,
-> so bind a source that filters by it before using this in a tenant panel. The
-> bundled quick look and search are not tenant-filtered either.
-
 For app-wide defaults, publish the config:
 `php artisan vendor:publish --tag=filament-network-explorer-config`.
 After every upgrade run `php artisan filament:assets` (or `filament:upgrade`).
 
 More detail, including your own data sources, the summary tables and the data
 endpoints, is in the [reference](docs/guide/reference.md).
+
+## Multi-tenant panels
+
+The bundled tables have no tenant column, so they cannot tell tenants apart.
+To keep one tenant from seeing another's data, a panel with Filament tenancy
+(`->tenant(...)`) **shows nothing by default**: the pages, widgets, quick look,
+table actions and data endpoints are all off.
+
+If the graph is meant to be the same for every tenant, for example
+company-wide data, opt in:
+
+```php
+NetworkExplorerPlugin::make()->sharedAcrossTenants();
+```
+
+To give each tenant its own graph, bind your own sources that filter by
+`GraphScope::$tenantId` (see the [reference](docs/guide/reference.md)), then
+opt in the same way. Payload caches are already kept apart per tenant.
 
 ## Try the demo
 

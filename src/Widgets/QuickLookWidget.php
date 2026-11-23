@@ -46,7 +46,8 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
 
     public static function canView(): bool
     {
-        return app(Authorization::class)->allows();
+        return ! (NetworkExplorerPlugin::current()?->isBlockedByTenancy() ?? false)
+            && app(Authorization::class)->allows();
     }
 
     public function getGraphName(): string
@@ -82,7 +83,7 @@ class QuickLookWidget extends Widget implements HasActions, HasSchemas
     public function getNodes(): array
     {
         // Livewire updates do not re-run canView(), so check again here.
-        if (! app(Authorization::class)->allows()) {
+        if (! static::canView()) {
             return [];
         }
 
