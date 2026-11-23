@@ -162,28 +162,28 @@ final class GraphController
 
     public function sharedOverview(Request $request): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $this->hasSharedExplorer($p));
 
-        $graph = $this->registered($this->config->sharedGraph());
+        $graph = $this->registered($this->sharedGraph($request));
 
         return $this->serve(
             $request,
             $this->graphKey($graph, 'shared-overview'),
-            fn (): GraphPayload => $this->payloads->sharedOverview($this->scope(), $this->redact()),
+            fn (): GraphPayload => $this->payloads->sharedOverview($this->scope(), $this->redact(), $graph),
         );
     }
 
     public function sharedGroup(Request $request, string $group): Response
     {
-        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $p->hasSharedExplorer());
+        $this->authorizeRequest(fn (NetworkExplorerPlugin $p): bool => $this->hasSharedExplorer($p));
 
-        $graph = $this->registered($this->config->sharedGraph());
+        $graph = $this->registered($this->sharedGraph($request));
         $id = $this->resolveId($group);
 
         return $this->serve(
             $request,
             $this->graphKey($graph, 'shared-group:'.$id),
-            fn (): ?GraphPayload => $this->payloads->sharedGroup($id, $this->scope(), $this->redact()),
+            fn (): ?GraphPayload => $this->payloads->sharedGroup($id, $this->scope(), $this->redact(), $graph),
         );
     }
 
@@ -234,6 +234,19 @@ final class GraphController
         return $this->config->followGraph();
     }
 
+    private function sharedGraph(Request $request): string
+    {
+        $requested = $request->query('graph');
+
+        if (is_string($requested)
+            && $this->graphs->has($requested)
+            && $this->graphs->get($requested)->kindName() === GraphKind::Shared->value) {
+            return $requested;
+        }
+
+        return $this->config->sharedGraph();
+    }
+
     private function explorerShows(NetworkExplorerPlugin $plugin, string $graph): bool
     {
         if (! $this->graphs->has($graph)) {
@@ -255,6 +268,17 @@ final class GraphController
     {
         foreach ($plugin->getEnabledExplorers() as $explorer) {
             if ($explorer->getKind() === GraphKind::Directed->value) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function hasSharedExplorer(NetworkExplorerPlugin $plugin): bool
+    {
+        foreach ($plugin->getEnabledExplorers() as $explorer) {
+            if ($explorer->getKind() === GraphKind::Shared->value) {
                 return true;
             }
         }

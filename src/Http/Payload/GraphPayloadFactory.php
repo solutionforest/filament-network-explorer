@@ -91,13 +91,13 @@ final readonly class GraphPayloadFactory extends Payloads
         return $this->follow->followEgo($person, $hops, $scope, $redact, $graph);
     }
 
-    public function sharedOverview(GraphScope $scope, bool $redact): GraphPayload
+    public function sharedOverview(GraphScope $scope, bool $redact, ?string $graph = null): GraphPayload
     {
-        return $this->shared->sharedOverview($scope, $redact);
+        return $this->shared->sharedOverview($scope, $redact, $graph);
     }
 
-    public function sharedGroup(string $groupId, GraphScope $scope, bool $redact): ?GraphPayload
+    public function sharedGroup(string $groupId, GraphScope $scope, bool $redact, ?string $graph = null): ?GraphPayload
     {
-        return $this->shared->sharedGroup($groupId, $scope, $redact);
+        return $this->shared->sharedGroup($groupId, $scope, $redact, $graph);
     }
 }
