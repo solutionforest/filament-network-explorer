@@ -65,6 +65,24 @@ final class NodeCatalog
         return $this->records === [];
     }
 
+    /**
+     * Columns registered with `search()`, in registration order. The id is separate.
+     *
+     * @return list<string>
+     */
+    public function searchColumns(): array
+    {
+        $columns = [];
+
+        foreach ($this->records as $record) {
+            foreach ($record['search'] as $column) {
+                $columns[$column] = $column;
+            }
+        }
+
+        return array_values($columns);
+    }
+
     public function label(string $id): ?string
     {
         return $this->labels([$id])[$id] ?? null;

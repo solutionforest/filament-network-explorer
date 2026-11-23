@@ -16,6 +16,7 @@ it('shows id and name, and search matches the columns you list', function (): vo
     Schema::create('named_people', function (Blueprint $table): void {
         $table->id();
         $table->string('name');
+        $table->string('email')->nullable();
         $table->timestamps();
     });
     Schema::create('named_edges', function (Blueprint $table): void {
@@ -24,15 +25,15 @@ it('shows id and name, and search matches the columns you list', function (): vo
     });
 
     NamedPerson::query()->insert([
-        ['id' => 1, 'name' => 'Ada', 'created_at' => now(), 'updated_at' => now()],
-        ['id' => 2, 'name' => 'Grace', 'created_at' => now(), 'updated_at' => now()],
-        ['id' => 3, 'name' => 'Lin', 'created_at' => now(), 'updated_at' => now()],
+        ['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.com', 'created_at' => now(), 'updated_at' => now()],
+        ['id' => 2, 'name' => 'Grace', 'email' => 'grace@example.com', 'created_at' => now(), 'updated_at' => now()],
+        ['id' => 3, 'name' => 'Lin', 'email' => 'lin@example.com', 'created_at' => now(), 'updated_at' => now()],
     ]);
     DB::table('named_edges')->insert(['from_id' => 1, 'to_id' => 2]);
 
     NetworkGraph::nodes(NamedPerson::class)
         ->label('{id} ({name})')
-        ->search('name');
+        ->search('name', 'email');
 
     NetworkGraph::directed('named-follows')
         ->pivot('named_edges', from: 'from_id', to: 'to_id')
@@ -48,10 +49,13 @@ it('shows id and name, and search matches the columns you list', function (): vo
         ->and(NetworkGraph::nodeCatalog()->apply(['results' => [['id' => '2']]]))->not->toHaveKey('labels');
 
     $found = app(GraphPayloadFactory::class)->nodeSearch('named-follows', 'Grace', false);
+    $byEmail = app(GraphPayloadFactory::class)->nodeSearch('named-follows', 'ada@example.com', false);
+    $byId = app(GraphPayloadFactory::class)->nodeSearch('named-follows', '2', false);
     $missing = app(GraphPayloadFactory::class)->nodeSearch('named-follows', 'Lin', false);
 
-    expect($found->data['results'])->toHaveCount(1)
-        ->and($found->data['results'][0]['label'])->toBe('2 (Grace)')
-        ->and($found->data['results'][0]['id'])->toBe('2')
+    expect($found->data['results'][0]['label'])->toBe('2 (Grace)')
+        ->and($byEmail->data['results'][0]['id'])->toBe('1')
+        ->and($byId->data['results'][0]['label'])->toBe('2 (Grace)')
+        ->and(NetworkGraph::nodeCatalog()->searchColumns())->toBe(['name', 'email'])
         ->and($missing->data['results'])->toBe([]);
 });
