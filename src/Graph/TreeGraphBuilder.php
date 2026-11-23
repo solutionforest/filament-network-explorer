@@ -73,4 +73,16 @@ final class TreeGraphBuilder
 
         return $this->apply($this->definition()->with(options: ['self_key' => $key]));
     }
+
+    /**
+     * A text column shown as the reason a node is a self-referral.
+     */
+    public function selfReasonKey(string $key): static
+    {
+        if (trim($key) === '') {
+            throw new InvalidArgumentException('Tree graph self reason key must not be empty.');
+        }
+
+        return $this->apply($this->definition()->with(options: ['self_reason_key' => $key]));
+    }
 }

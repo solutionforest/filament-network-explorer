@@ -10,7 +10,7 @@ All notable changes to `filament-network-explorer` are documented here.
 - Direct mode reads SQL views, so a graph can point at a filtered view of a host table.
 - The follow and shared endpoints accept `?graph=` naming another graph of the same kind that an explorer of the same panel shows, so one panel can show more than one follow or shared graph. Any other graph answers 404.
 - The entity map draws the focused ring, including a ring of one.
-- A tree graph can mark self-referrals with `selfKey()` without making a node its own parent.
+- A tree graph can mark self-referrals with `selfKey()` without making a node its own parent. `selfReasonKey()` supplies the text shown instead of "Yes".
 - `NetworkGraph::nodes()` prints a label such as `26 (ada)` on graphs, quick look and the related-graph slide-over, and each explorer search box matches the id plus every column passed to `search()`.
 
 ## 0.14.0 - 2026-11-23

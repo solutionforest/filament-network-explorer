@@ -52,11 +52,15 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
         $table = $this->table();
         $model = $this->model();
 
-        if ($table === null || $model === null || $this->graph->parentKey === null) {
+        $parentKey = $graph->parentKey;
+
+        if ($table === null || $model === null || $parentKey === null) {
             return md5('direct|missing|'.$graph->name);
         }
 
-        return LiveTableRevision::of($table, [$model->getKeyName(), $this->graph->parentKey]);
+        return md5(LiveTableRevision::of($table, [$model->getKeyName(), $parentKey])
+            .'|'.($graph->stringOption('self_key') ?? '')
+            .'|'.($graph->stringOption('self_reason_key') ?? ''));
     }
 
     public function rebuild(GraphDefinition $graph, bool $full = false): GraphRebuildResult
@@ -209,7 +213,7 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
                 'Direct referrals' => $direct,
                 'Total downstream' => $analysis['downstream'][$node] ?? 0,
                 'In a cycle' => $analysis['cycle'][$node] ?? false,
-                'Self-referral' => $analysis['self'][$node] ?? false,
+                'Self-referral' => $this->selfReason($node) ?? ($analysis['self'][$node] ?? false),
             ],
             relations: $relations,
             moreRelations: max(0, $direct - count($included)),
@@ -254,9 +258,14 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
         $keyName = $model->getKeyName();
         $parentKey = $this->graph->parentKey;
         $selfKey = $this->graph->stringOption('self_key');
+        $reasonKey = $this->graph->stringOption('self_reason_key');
 
         if ($selfKey !== null && ! Schema::hasColumn($table, $selfKey)) {
             $selfKey = null;
+        }
+
+        if ($reasonKey !== null && ! Schema::hasColumn($table, $reasonKey)) {
+            $reasonKey = null;
         }
 
         $cap = $this->config->directMaxNodes();
@@ -264,6 +273,10 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
 
         if ($selfKey !== null) {
             $columns[] = $selfKey;
+        }
+
+        if ($reasonKey !== null) {
+            $columns[] = $reasonKey;
         }
 
         $rows = DB::table($table)
@@ -291,13 +304,21 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
             $parents[$id] = $parent === '' ? null : $parent;
 
             if ($selfKey !== null && Row::int($data, $selfKey) === 1) {
-                $self[$id] = true;
+                $self[$id] = $reasonKey === null ? '' : trim(Row::string($data, $reasonKey));
             }
         }
 
         RequestMemo::current()->put('direct:self:'.$this->graph->name, $self);
 
         return $parents;
+    }
+
+    private function selfReason(string $id): ?string
+    {
+        $flagged = RequestMemo::current()->get('direct:self:'.$this->graph->name);
+        $reason = is_array($flagged) ? ($flagged[$id] ?? null) : null;
+
+        return is_string($reason) && $reason !== '' ? $reason : null;
     }
 
     /**
@@ -378,6 +399,7 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
                 directReferrals: $analysis['direct'][$id] ?? 0,
                 downstreamReach: $analysis['downstream'][$id] ?? 0,
                 selfReferral: $analysis['self'][$id] ?? false,
+                selfReason: $this->selfReason($id),
                 inCycle: $analysis['cycle'][$id] ?? false,
             );
         }
@@ -456,7 +478,7 @@ final class DirectTreeGraphSource implements GraphQuickLookSource, GraphSource, 
                 $effective[$id] = $parent;
             }
 
-            $self[$id] = ($parent !== null && $parent === $id) || isset($flagged[$id]);
+            $self[$id] = ($parent !== null && $parent === $id) || array_key_exists($id, $flagged);
         }
 
         $cycle = [];

@@ -246,6 +246,7 @@ export function buildReferralScene(payload, thresholds = {}) {
                 direct,
                 downstream,
                 selfReferral,
+                selfReason: String(node?.self_reason ?? ''),
                 onSharedEntity,
             },
         })

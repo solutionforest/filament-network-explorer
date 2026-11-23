@@ -110,7 +110,9 @@ export const referralExplorer = {
             t('stats_inline.direct_downstream', { direct: formatCount(meta.direct), downstream: formatCount(meta.downstream) }),
         ]
 
-        if (meta.selfReferral) {
+        if (meta.selfReason) {
+            lines.push(meta.selfReason)
+        } else if (meta.selfReferral) {
             lines.push(t('legend.self'))
         }
 
@@ -129,7 +131,7 @@ export const referralExplorer = {
                 [t('detail.direct'), formatCount(meta.direct)],
                 [t('detail.downstream'), formatCount(meta.downstream)],
                 [t('detail.on_entity'), t(meta.onSharedEntity ? 'yes' : 'no')],
-                [t('detail.self'), t(meta.selfReferral ? 'yes' : 'no')],
+                [t('detail.self'), meta.selfReason || t(meta.selfReferral ? 'yes' : 'no')],
             ],
         })
     },
