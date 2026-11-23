@@ -23,9 +23,10 @@ final readonly class SharedPayloads extends Payloads
         return $this->graphs->has($name) ? $this->graphs->revision($name) : 'none';
     }
 
-    public function sharedOverview(GraphScope $scope, bool $redact): GraphPayload
+    public function sharedOverview(GraphScope $scope, bool $redact, ?string $graph = null): GraphPayload
     {
-        $source = $this->shared();
+        $name = $graph ?? $this->config->sharedGraph();
+        $source = $this->shared($graph);
         $groups = [];
 
         foreach ($source->groups($scope) as $group) {
@@ -36,7 +37,7 @@ final readonly class SharedPayloads extends Payloads
 
         $data = [
             'shared' => [
-                'graph' => $this->config->sharedGraph(),
+                'graph' => $name,
                 'groups' => $groups,
                 'insights' => $this->sharedInsights($insights, $redact),
                 'totals' => [
@@ -49,12 +50,13 @@ final readonly class SharedPayloads extends Payloads
             ],
         ];
 
-        return $this->payload($data, $redact, $this->registeredRevision($this->config->sharedGraph()));
+        return $this->payload($data, $redact, $this->registeredRevision($name));
     }
 
-    public function sharedGroup(string $groupId, GraphScope $scope, bool $redact): ?GraphPayload
+    public function sharedGroup(string $groupId, GraphScope $scope, bool $redact, ?string $graph = null): ?GraphPayload
     {
-        $group = $this->shared()->group($groupId, $scope);
+        $name = $graph ?? $this->config->sharedGraph();
+        $group = $this->shared($graph)->group($groupId, $scope);
 
         if (! $group instanceof SharedGroup) {
             return null;
@@ -98,7 +100,7 @@ final readonly class SharedPayloads extends Payloads
             ],
         ];
 
-        return $this->payload($data, $redact, $this->registeredRevision($this->config->sharedGraph()));
+        return $this->payload($data, $redact, $this->registeredRevision($name));
     }
 
     /**
@@ -230,8 +232,8 @@ final readonly class SharedPayloads extends Payloads
         return $data;
     }
 
-    private function shared(): SharedGraphSource
+    private function shared(?string $graph = null): SharedGraphSource
     {
-        return $this->graphs->sharedSource();
+        return $this->graphs->sharedSource($graph);
     }
 }

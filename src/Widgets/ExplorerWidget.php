@@ -10,6 +10,7 @@ use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\RawJs;
 use Filament\Widgets\Concerns\HasJsRenderer;
 use Filament\Widgets\Widget;
+use SolutionForest\FilamentNetworkExplorer\Graph\GraphManager;
 use SolutionForest\FilamentNetworkExplorer\Http\EndpointUrls;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerPlugin;
 use SolutionForest\FilamentNetworkExplorer\NetworkExplorerServiceProvider;
@@ -56,8 +57,21 @@ abstract class ExplorerWidget extends Widget
             return [];
         }
 
+        $translations = Text::block('frontend');
+        $columns = app(GraphManager::class)->nodeCatalog()->searchColumns();
+        $search = $translations['search'] ?? null;
+
+        if ($columns !== [] && is_array($search)) {
+            $search['people'] = Text::get('frontend.search.people_columns', [
+                'columns' => implode(', ', $columns),
+            ]);
+            $translations['search'] = $search;
+        }
+
         return [
             'kind' => static::getExplorerId(),
+            'graph' => $plugin->getExplorer(static::getExplorerId())?->getGraph(),
+            'node_search' => ! app(GraphManager::class)->nodeCatalog()->isEmpty(),
             'mode' => $plugin->isClientView() ? 'client' : 'admin',
             'redact_identifiers' => $plugin->shouldRedactIdentifiers(),
             'thresholds' => [
@@ -66,7 +80,7 @@ abstract class ExplorerWidget extends Widget
                 'warning' => $plugin->getWarningSeverityThreshold(),
             ],
             'focus' => $this->focusConfiguration(),
-            'translations' => Text::block('frontend'),
+            'translations' => $translations,
             'endpoints' => (new EndpointUrls)->forPanel($panel),
         ];
     }

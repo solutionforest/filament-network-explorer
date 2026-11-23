@@ -15,6 +15,11 @@ export const referralExplorer = {
         ]
     },
 
+    // Needs `NetworkGraph::nodes()`: without it there is nothing to search by.
+    search({ t, client, nodeSearch }) {
+        return client || !nodeSearch ? null : { placeholder: t('search.people'), types: ['user'], graph: true, open: 'graph' }
+    },
+
     overview(payload, { t, label, stat }) {
         const { networks = [], insights, totals = {} } = payload.referral ?? {}
         const highlights = [

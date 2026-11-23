@@ -49,6 +49,18 @@ test('client follow explorer has no id box', () => {
     assert.ok(follow.opener(context({ client: false })))
 })
 
+test('there is one search box: names when registered, otherwise the id box', () => {
+    for (const explorer of explorers.filter((candidate) => candidate.id !== 'entity-map')) {
+        assert.equal(explorer.search(context({ nodeSearch: false })), null, explorer.id)
+        assert.ok(explorer.search(context({ nodeSearch: true })), explorer.id)
+        assert.equal(explorer.search(context({ nodeSearch: true, client: true })), null, explorer.id)
+    }
+
+    const follow = explorers.find((explorer) => explorer.id === 'follow-explorer')
+
+    assert.equal(follow.opener(context({ nodeSearch: true })), null)
+})
+
 test('translator replaces placeholders and picks plurals', () => {
     const t = createTranslator({ stats: { users: ':count user|:count users' }, depth: 'Level :count' })
 

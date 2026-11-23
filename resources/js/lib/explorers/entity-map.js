@@ -19,7 +19,30 @@ export const entityMap = {
     },
 
     // The map has no card overview: it draws the groups straight away, in batches.
+    // A focus id draws that one ring, including a device that shares no accounts.
     async start(ctx) {
+        if (ctx.focus) {
+            const payload = await ctx.get('cluster', { __CLUSTER__: ctx.focus })
+            const cluster = payload.cluster
+
+            if (!cluster) {
+                ctx.empty({ stats: [], message: ctx.t('empty.entity_map') })
+
+                return
+            }
+
+            ctx.scene({
+                scene: buildEntityScene({ clusters: [cluster] }, ctx.thresholds),
+                title: cluster.entities?.[0]?.model || ctx.label(cluster.id),
+                stats: [
+                    ctx.stat('stats.entities', cluster.entity_count),
+                    ctx.stat('stats.attributes', cluster.attribute_count),
+                ],
+            })
+
+            return
+        }
+
         const payload = await ctx.get('overview')
         const { clusters = [], totals = {} } = payload.entity_map ?? {}
         const loaded = new Map()

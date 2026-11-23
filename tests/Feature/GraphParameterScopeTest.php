@@ -49,3 +49,24 @@ it('serves a second directed graph the panel does show', function (): void {
 it('still serves the configured follow graph without the parameter', function (): void {
     $this->getJson('/admin/network-explorer/follows/overview')->assertOk()->assertDontSee('secret-payer');
 });
+
+it('does not serve a shared graph the panel does not show', function (): void {
+    Schema::create('match_players', function (Blueprint $table): void {
+        $table->id();
+        $table->string('user_id');
+        $table->string('match_id');
+    });
+    Schema::create('device_users', function (Blueprint $table): void {
+        $table->id();
+        $table->string('user_id');
+        $table->string('device_id');
+    });
+
+    NetworkGraph::shared('co-play')->pivot('match_players', node: 'user_id', via: 'match_id')->direct();
+    NetworkGraph::shared('devices')->pivot('device_users', node: 'user_id', via: 'device_id')->direct();
+    Filament::getPanel('admin')->getPlugin(NetworkExplorerPlugin::ID)->sharedExplorer();
+
+    $this->getJson('/admin/network-explorer/shared/overview')->assertOk();
+    $this->getJson('/admin/network-explorer/shared/overview?graph=devices')->assertNotFound();
+    $this->getJson('/admin/network-explorer/shared/groups/any?graph=devices')->assertNotFound();
+});

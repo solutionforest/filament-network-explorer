@@ -146,6 +146,8 @@ export function mountExplorer(definition, host, configuration) {
         t,
         thresholds,
         client,
+        focus: configuration.focus || null,
+        nodeSearch: configuration.node_search === true,
         label: (id) => labels.label(id),
         stat: (key, value) => ({ value: formatCount(value), label: t(key, { count: value ?? 0 }) }),
         detail,
@@ -430,16 +432,17 @@ export function mountExplorer(definition, host, configuration) {
                 try {
                     const url = endpoint(configuration, 'search')
                     const separator = url.includes('?') ? '&' : '?'
-                    const payload = await requestJson(`${url}${separator}q=${encodeURIComponent(query)}`, signal)
+                    const graph = search.graph && configuration.graph ? `&graph=${encodeURIComponent(configuration.graph)}` : ''
+                    const payload = await requestJson(`${url}${separator}q=${encodeURIComponent(query)}${graph}`, signal)
                     labels.learn(payload)
 
-                    // Only things this picture can show.
+                    const types = search.types ?? ['entity']
                     const entries = (payload.results ?? [])
-                        .filter((entry) => entry.type === 'entity')
+                        .filter((entry) => types.includes(entry.type))
                         .map((entry) => ({
                             entry,
                             label: client ? labels.label(entry.id) : (entry.label ?? entry.id),
-                            hint: client ? '' : entry.id,
+                            hint: client ? '' : (entry.context ?? entry.id),
                         }))
 
                     if (entries.length === 0) {
@@ -449,6 +452,12 @@ export function mountExplorer(definition, host, configuration) {
                     }
 
                     lookup.results(entries, (entry) => {
+                        if (search.open === 'graph') {
+                            open(entry.id)
+
+                            return
+                        }
+
                         const node = renderer?.focusNode(entry.id)
 
                         if (node) {
