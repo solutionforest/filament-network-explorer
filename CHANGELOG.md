@@ -10,6 +10,7 @@ All notable changes to `filament-network-explorer` are documented here.
 - Direct mode reads SQL views, so a graph can point at a filtered view of a host table.
 - The follow endpoints accept `?graph=` naming another registered directed graph, so one panel can show more than the configured follow graph.
 - The shared endpoints accept `?graph=` naming another registered shared graph.
+- The entity map draws the focused ring, including a ring of one.
 - `NetworkGraph::nodes()` prints a label such as `26 (ada)` on graphs, quick look and the related-graph slide-over, and each explorer search box matches the id plus every column passed to `search()`.
 
 ## 0.14.0 - 2026-11-23

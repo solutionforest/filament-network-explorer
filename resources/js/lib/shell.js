@@ -146,8 +146,9 @@ export function mountExplorer(definition, host, configuration) {
         t,
         thresholds,
         client,
-        label: (id) => labels.label(id),
-        stat: (key, value) => ({ value: formatCount(value), label: t(key, { count: value ?? 0 }) }),
+            focus: configuration.focus || null,
+            label: (id) => labels.label(id),
+            stat: (key, value) => ({ value: formatCount(value), label: t(key, { count: value ?? 0 }) }),
         detail,
         open,
     }
