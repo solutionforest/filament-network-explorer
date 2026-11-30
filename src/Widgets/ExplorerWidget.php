@@ -42,7 +42,11 @@ abstract class ExplorerWidget extends Widget
 
     public function getRenderer(): string|RawJs|null
     {
-        return FilamentAsset::getScriptSrc('network-explorer', NetworkExplorerServiceProvider::PACKAGE_NAME);
+        $src = FilamentAsset::getScriptSrc('network-explorer', NetworkExplorerServiceProvider::PACKAGE_NAME);
+        $path = public_path('js/'.NetworkExplorerServiceProvider::PACKAGE_NAME.'/network-explorer.js');
+        $stamp = is_file($path) ? filemtime($path) : false;
+
+        return $stamp === false ? $src : $src.'&t='.$stamp;
     }
 
     /**

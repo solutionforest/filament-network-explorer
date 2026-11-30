@@ -13,6 +13,7 @@ final readonly class ReferralNode
         public int $downstreamReach = 0,
         public bool $onSharedEntity = false,
         public bool $selfReferral = false,
+        public ?string $selfReason = null,
         public bool $inCycle = false,
         public ?Coordinates $position = null,
         public bool $identifiersRedacted = false,

@@ -125,6 +125,10 @@ final readonly class ReferralPayloads extends Payloads
             $data['self'] = true;
         }
 
+        if (! $redact && is_string($node->selfReason) && $node->selfReason !== '') {
+            $data['self_reason'] = $node->selfReason;
+        }
+
         if ($node->inCycle) {
             $data['cycle'] = true;
         }
